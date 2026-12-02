@@ -3,7 +3,6 @@ import type { Config } from "../config.js";
 import { EngineError, resolveLocator, stableSelectorFor } from "./refs.js";
 import {
   cap,
-  listArtifacts,
   resolveArtifactPath,
   saveText,
   stamp,
