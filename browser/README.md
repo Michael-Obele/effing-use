@@ -269,9 +269,9 @@ the plain URL:
 
 ## Why agents prefer 3 tools
 
-- 🪶 **Tiny handshake, full surface** — `browser_act` (32 actions), `browser_observe` (8 kinds + `mode`/`scope`), `browser_extract` (8 kinds incl. `state`). No schema bloat, no guessing which of 24 tools to call.
+- 🪶 **Tiny handshake, full surface** — `browser_act` (32 actions), `browser_observe` (9 kinds + `mode`/`scope`), `browser_extract` (8 kinds incl. `state`). No schema bloat, no guessing which of 24 tools to call.
 - 🧠 **Context-safe by default** — snapshots capped at `OUTPUT_MAX_CHARS` (default 4000); full YAML/text saved under `.browser-use/`, never dumped inline. HN snapshot: 4,034-char preview, full file on disk.
-- 🖼️ **File paths, not base64** — screenshots, PDFs, traces return paths like `.browser-use/shot-*.png`. Read the file only when needed.
+- 🖼️ **File paths, not base64** — screenshots, PDFs, traces return an absolute path. Pass `path`, `dir` or `filename` to choose where it lands, and `kind=artifacts` lists what is already there.
 - ⚡ **One call, not five** — `batch` runs fill+press flows in one turn (max 20 steps, stops on first error). `goal` plans or returns `E_GOAL_UNCLEAR` + `suggestedSteps` instead of hallucinating.
 - 🐳 **Shared, not spawned** — one Docker server serves every local VS Code instance. No per-client `npx` spawn.
 
@@ -354,7 +354,7 @@ CLI equivalent: `effing-use observe --kind snapshot --mode delta` / `effing-use 
 ## Tools
 
 - `browser_act` — open/goto, click, dblclick, fill, type, press, select, check/uncheck, hover, drag, upload, scroll, back/forward/reload, wait, dialog_accept/dismiss, tabs (new/select/close), resize, close, `goal`, `batch`, `note`, `record_start`/`record_stop`, `compile`, `replay` (+ `expect` + `approve`)
-- `browser_observe` — snapshot (e-refs, `mode: full|delta` default delta, `scope`), screenshot (path), url, title, `errors` (deduped page/console/network failures), `console` (journal-backed, `level`/`since`/`filter`), `network` (journal-backed, `since`/`filter`), tabs, focused
+- `browser_observe` — snapshot (e-refs, `mode: full|delta` default delta, `scope`), screenshot (path), url, title, `errors` (deduped page/console/network failures), `console` (journal-backed, `level`/`since`/`filter`), `network` (journal-backed, `since`/`filter`), tabs, focused, `artifacts` (files under `OUTPUT_DIR`, newest first)
 - `browser_extract` — text, html, table (≤100 rows JSON), query (text|href|json), pdf, trace_start/stop, `state`, `timeline` (chronological calls + browser events)
 
 Errors are always `{ ok: false, code, message, hint }` with `E_NOT_FOUND | E_TIMEOUT | E_NO_PAGE | E_BAD_INPUT | E_GOAL_UNCLEAR | E_STALE | E_EXPECT | E_BAD_EXPECT | E_MUST_OBSERVE | E_APPROVAL_REQUIRED | E_LOCALHOST_UNREACHABLE` — never a stack trace.

@@ -21,14 +21,28 @@ type ExtractArgs = {
   since?: string;
   filter?: string;
   offset?: number;
+  path?: string;
+  dir?: string;
+  filename?: string;
 };
 
 async function runExtract(
   args: ExtractArgs,
   config: ReturnType<typeof loadConfig>,
 ): Promise<Record<string, unknown>> {
-  const { kind, selector, mode, limit, sessionId, since, filter, offset } =
-    args;
+  const {
+    kind,
+    selector,
+    mode,
+    limit,
+    sessionId,
+    since,
+    filter,
+    offset,
+    path,
+    dir,
+    filename,
+  } = args;
   const sid = sessionId ?? "default";
   try {
     const page = await getPage(config, sid);
@@ -57,6 +71,9 @@ async function runExtract(
       since,
       filter,
       offset,
+      path,
+      dir,
+      filename,
     });
     return { ok: true, kind, ...result };
   } catch (e) {
@@ -102,6 +119,9 @@ export const extractTool = defineTool(
       since: v.optional(v.string()),
       filter: v.optional(v.string()),
       offset: v.optional(v.number()),
+      path: v.optional(v.string()),
+      dir: v.optional(v.string()),
+      filename: v.optional(v.string()),
     }),
     annotations: {
       readOnlyHint: true,

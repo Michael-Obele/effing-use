@@ -2,6 +2,20 @@
 
 Notable changes per release. Format loosely follows [Keep a Changelog](https://keepachangelog.com/); this project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **Artifact paths you choose, and a way to find them again.**
+  `browser_observe kind=screenshot` (and `kind=pdf` / `trace_start` on
+  `browser_extract`) now accept `path`, `dir` and `filename`. A relative path or
+  dir resolves against `OUTPUT_DIR`, never against the server's working
+  directory — which under Docker was a path inside the container, so the file the
+  caller was told about could not be opened. Every artifact reply now carries an
+  **absolute** path. New `browser_observe kind=artifacts` lists what is already
+  under `OUTPUT_DIR`, newest first, with byte counts; it answers from the
+  filesystem and never launches a browser. The CLI forwards the same flags, e.g.
+  `effing-use observe --kind screenshot --path thrift-and-credit/reports-746.png`.
+  13 new tests in `tests/artifacts.test.ts`; `tools/list` measured at 5215 bytes.
+
 ## [0.4.0] — 2026-11-19
 
 Long-session debugging: evidence now survives the in-memory rings, context

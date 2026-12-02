@@ -6,10 +6,11 @@
 
 const HELP = `effing-use CLI — same engine as MCP, over HTTP
 Usage:
-  effing-use observe --kind <snapshot|screenshot|url|title|console|network|tabs|focused> [--mode full|delta] [--scope <css>] [--session <id>]
+  effing-use observe --kind <snapshot|screenshot|url|title|console|network|tabs|focused|artifacts> [--mode full|delta] [--scope <css>] [--session <id>]
+  effing-use observe --kind screenshot [--path <file>] [--dir <dir>] [--filename <name>] [--target full]
   effing-use act --action <action> [--target <ref>] [--value <val>] [--expect <expr>] [--approve] [--session <id>]
   effing-use act --action batch --file steps.json
-  effing-use extract --kind <text|html|table|query|pdf|trace_start|trace_stop|state> [--selector <css>] [--session <id>]
+  effing-use extract --kind <text|html|table|query|pdf|trace_start|trace_stop|state> [--selector <css>] [--path <file>] [--session <id>]
   effing-use --help
 
 Env: EFFING_USE_URL (default http://localhost:3123/mcp)

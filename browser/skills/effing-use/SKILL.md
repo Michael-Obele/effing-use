@@ -11,7 +11,8 @@ metadata:
 # effing-use — token-efficient browser control
 
 Three tools cover 100% of the interaction surface at ~4–10x lower token
-cost than 21-tool browser servers. `tools/list` is ~3.9KB.
+cost than 21-tool browser servers. `tools/list` is ~5.2KB (measured with
+`bun bench/mcp-size.ts bun browser/src/index.ts`).
 
 ## The loop (always follow this order)
 

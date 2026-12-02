@@ -1,7 +1,13 @@
 import type { Page, BrowserContext } from "playwright";
 import type { Config } from "../config.js";
 import { EngineError, resolveLocator, stableSelectorFor } from "./refs.js";
-import { cap, saveText, stamp } from "./output.js";
+import {
+  cap,
+  listArtifacts,
+  resolveArtifactPath,
+  saveText,
+  stamp,
+} from "./output.js";
 import {
   getConsoleLogs,
   getNetworkLogs,
@@ -97,6 +103,13 @@ export interface ObserveOpts {
   filter?: string;
   level?: string;
   offset?: number;
+  /** Exact artifact path for screenshot / pdf / trace. Relative paths resolve
+   * against OUTPUT_DIR, not the server's CWD. */
+  path?: string;
+  /** Directory for the artifact; an alternative to `path`. */
+  dir?: string;
+  /** Filename inside `dir` or `path`'s parent; defaults to a timestamp. */
+  filename?: string;
 }
 
 function timeoutOf(config: Config): number {
@@ -1124,13 +1137,18 @@ export async function doObserve(
       // software (SwiftShader) and is 3-5x the CPU — request it explicitly
       // with target:"full" only when you need below-fold pixels.
       const full = target === "full";
-      const filename = stamp("shot", "png");
-      const { mkdir } = await import("node:fs/promises");
-      const { join } = await import("node:path");
-      await mkdir(config.outputDir, { recursive: true });
-      const path = join(config.outputDir, filename);
+      // The caller may steer the destination with path / dir / filename. Any
+      // relative form resolves against OUTPUT_DIR so the returned path is
+      // always absolute and always reachable from the host.
+      const path = await resolveArtifactPath(config, {
+        path: opts?.path,
+        dir: opts?.dir,
+        filename: opts?.filename,
+        prefix: "shot",
+        ext: "png",
+      });
       await page.screenshot({ path, fullPage: full });
-      return { path, url: page.url() };
+      return { path, url: page.url(), fullPage: full };
     }
     case "errors": {
       const read = await readJournal(config, sessionId, {
@@ -1417,11 +1435,13 @@ export async function doExtract(
       );
     }
     case "pdf": {
-      const filename = stamp("page", "pdf");
-      const { mkdir } = await import("node:fs/promises");
-      const { join } = await import("node:path");
-      await mkdir(config.outputDir, { recursive: true });
-      const path = join(config.outputDir, filename);
+      const path = await resolveArtifactPath(config, {
+        path: opts?.path,
+        dir: opts?.dir,
+        filename: opts?.filename,
+        prefix: "page",
+        ext: "pdf",
+      });
       await page.pdf({ path }).catch(() => {
         throw new EngineError(
           "E_BAD_INPUT",
@@ -1433,11 +1453,13 @@ export async function doExtract(
     }
     case "trace_start": {
       const ctx = opts?.context ?? page.context();
-      const filename = stamp("trace", "zip");
-      const { join } = await import("node:path");
-      const path = join(config.outputDir, filename);
-      const { mkdir } = await import("node:fs/promises");
-      await mkdir(config.outputDir, { recursive: true });
+      const path = await resolveArtifactPath(config, {
+        path: opts?.path,
+        dir: opts?.dir,
+        filename: opts?.filename,
+        prefix: "trace",
+        ext: "zip",
+      });
       await ctx.tracing.start({ screenshots: true, snapshots: true });
       (ctx as unknown as { __tracePath?: string }).__tracePath = path;
       return { started: true, path };
