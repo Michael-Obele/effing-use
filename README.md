@@ -112,6 +112,22 @@ Docker images are the supported way to run either package: `browser/compose.yaml
 publishes `:3123`, and `mobile/compose.yaml` runs stdio against the host's adb
 server.
 
+## Static analysis
+
+[fallow](https://docs.fallow.tools) checks both packages in one pass; the config
+is [`fallow.toml`](fallow.toml). Run it from the root:
+
+```bash
+fallow                          # dead code + duplication + complexity
+fallow dead-code --trace <file>:<export>   # before deleting anything
+fallow audit --base master      # what a PR changed
+```
+
+The config earns its keep: the default report is wrong about a dozen exports
+that are used inside their own file (`ACT` feeds `v.picklist(ACT)`), so
+`ignoreExportsUsedInFile` is on and every remaining suppression is a commented
+claim. Current baseline and the open findings: [`AGENTS.md`](AGENTS.md).
+
 ## Docs
 
 - [`AGENTS.md`](AGENTS.md) — the gates, the fallow workflow, and the shortcuts this repo forbids

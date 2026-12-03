@@ -1,0 +1,73 @@
+name: Static analysis
+
+# fallow in CI. The point is not "zero findings" — the repo has a documented
+# baseline (AGENTS.md) — it is that a change cannot make the baseline worse
+# without someone seeing it in the diff.
+#
+# Advisory for now: a failing step would block merges on findings that predate
+# this workflow. Promote to `exit 1` once the 13 dead exports are triaged.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fallow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # --hotspots and --base need history
+
+      - uses: oven-sh/setup-bun@v2
+
+      # Pinned: fallow's JSON schema is versioned, and a surprise major bump
+      # would change the report shape this job reads.
+      - name: Install fallow
+        run: npm install -g fallow@3
+
+      # The config is part of the check: an unparsable fallow.toml exits 2.
+      - name: Resolve config
+        run: fallow config --format json --quiet > /dev/null
+
+      - name: Dead code (advisory)
+        run: |
+          fallow dead-code --format json --quiet 2>/dev/null > fallow-dead-code.json || true
+          node -e '
+            const r = require("./fallow-dead-code.json");
+            const s = r.summary;
+            const rows = Object.entries(s).filter(([, v]) => typeof v === "number" && v > 0);
+            console.log("floor of findings:", rows.map(([k, v]) => `${k}=${v}`).join(" "));
+            for (const e of r.unused_exports ?? []) console.log(`::warning file=${e.path},line=${e.line}::${e.export_name} has no importer`);
+          '
+
+      - name: Duplication (advisory)
+        run: |
+          fallow dupes --format json --quiet 2>/dev/null > fallow-dupes.json || true
+          node -e '
+            const r = require("./fallow-dupes.json");
+            const pct = r.stats.duplication_percentage;
+            const baseline = 16.1;
+            console.log(`duplication: ${pct.toFixed(1)}% (baseline ${baseline}%)`);
+            if (pct > baseline + 0.5) {
+              console.log(`::warning::duplication rose to ${pct.toFixed(1)}%, above the ${baseline}% baseline in AGENTS.md`);
+            }
+          '
+
+      - name: Complexity (advisory)
+        run: |
+          fallow health --format json --quiet 2>/dev/null > fallow-health.json || true
+          node -e '
+            const r = require("./fallow-health.json");
+            const s = r.summary;
+            console.log(`functions above threshold: ${s.functions_above_threshold}`);
+            if (s.severity_critical_count > 12) {
+              console.log(`::warning::${s.severity_critical_count} critical complexity findings, baseline 12`);
+            }
+          '

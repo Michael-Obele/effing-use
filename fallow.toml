@@ -1,0 +1,63 @@
+# fallow — static analysis for both packages (TypeScript/JavaScript).
+#
+# The defaults report every export with no *external* importer, and in this repo
+# the overwhelming majority of those are used inside their own file: `ACT` feeds
+# `v.picklist(ACT)` in the same module, `runAdb` is called by six functions in
+# `adb.ts`. Those are not defects. The config below removes exactly that noise
+# and nothing else, so what is still reported is a claim worth reading.
+#
+# Run with `bun run fallow`. Commands and what each answers: AGENTS.md.
+# Docs: https://docs.fallow.tools
+
+# Measurement harnesses, run by hand and imported by nothing — they are real
+# entry points, not dead files. The two page scripts and the two DOM tsconfigs
+# are read by their own type-check project rather than imported.
+entry = [
+  "bench/*.ts",
+  "bench/*.mjs",
+  "bench/dx/*.ts",
+  "mobile/src/runtime.js",
+  "browser/src/browser/raw-fp.js",
+  "mobile/tsconfig.runtime.json",
+  "browser/tsconfig.dom.json",
+]
+
+# Files exempt from analysis entirely. Empty on purpose: a suppression belongs
+# next to the code (a `fallow-ignore` comment) unless a whole tree must be
+# skipped, in which case it belongs here.
+ignorePatterns = []
+
+# An export referenced by its own file is used, not dead. This is the switch that
+# turns 36 findings into the handful that are real; enabling it keeps the
+# detector honest because everything else stays visible.
+ignoreExportsUsedInFile = true
+
+# Findings to hide by path. Keep empty — prefer the switch above, and a
+# suppression comment where a single symbol genuinely must stay exported.
+ignoreFindings = []
+
+# The two delta implementations are deliberate vendored copies: a package cannot
+# import outside its own directory (npm tarball + Docker build context), so
+# `mobile/src/diff.ts` duplicates `browser/src/browser/delta.ts` and
+# `mobile/tests/parity.test.ts` fails the suite if they drift. This silences the
+# duplicate-export *group* only; both files stay analysed for everything else.
+ignoreExports = [
+  { file = "browser/src/browser/delta.ts", exports = ["computeDelta"] },
+  { file = "mobile/src/diff.ts", exports = ["computeDelta"] },
+]
+
+# ── Duplication ───────────────────────────────────────────────────────────────
+# The clones fall into three groups, all structural rather than accidental:
+#   1. the vendored pairs — `journal.ts` and `delta.ts`/`diff.ts` must be byte-
+#      comparable copies (see above);
+#   2. the three tool modules per package (`act` / `observe` / `extract`), which
+#      share the same error-envelope and argument-plumbing shape by design;
+#   3. `bench/bench.mjs` vs `bench/live-bench.mjs`, two harnesses with the same
+#      prologue.
+# The threshold is therefore a baseline, not a target: keep new code under it.
+# Anything above it is a real finding — ~16% of lines are duplicated today and
+# almost all of it is in the two lists below.
+[duplicates]
+min_tokens = 50
+min_lines = 5
+threshold = 0.16
