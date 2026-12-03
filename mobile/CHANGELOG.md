@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **The WebView runtime is a real JavaScript file.** `src/runtime.js`, typed
+  with JSDoc and `// @ts-check`, replaces the `String.raw` literal it used to
+  be; `src/runtime-source.ts` hands it over through Bun's text loader, so the
+  string sent to `Page.addScriptToEvaluateOnNewDocument` is unchanged. Nobody
+  could read, lint or type-check the old blob, and four real type errors were
+  waiting inside it.
+- **Two type checks.** `bun run check` runs the server project and then
+  `tsconfig.runtime.json`, which is the only project with `"DOM"` in `lib` —
+  the page script needs it, server code must not have it.
+- The `"contains no template interpolation"` test is gone: it guarded a hazard
+  that no longer exists. `new Function(RUNTIME)` stays, and now also protects
+  against a stray `import` in the `.js` file.
+
 ## 0.1.0
 
 First release. Android + Capacitor.

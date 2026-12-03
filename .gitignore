@@ -15,3 +15,8 @@ build/
 
 # effing-use-mobile compose output
 mobile/out/
+
+# Scratch output from the bench/dx harnesses
+mobile/.dx-bench/
+/tmp/dx-bench/
+

@@ -18,91 +18,16 @@ export type RawFp = {
 };
 
 /**
- * Browser-side fingerprint extractor — SINGLE SOURCE OF TRUTH shared by
- * snapshot registration, stale-ref validation and rebind search. Serialized
- * into the page as a string so it never closes over module scope.
+ * Browser-side fingerprint extractor, authored in `raw-fp.js`.
  *
- * v0.2 bug fixed here: fingerprints used tag-name roles ("input"), aria-label
- * only, and own textContent (always "" for form controls), so every bare
- * checkbox shared one identity — rebind then clicked the wrong element
- * (TodoMVC: stale item toggle rebound to toggle-all). Now:
- * - role: implicit ARIA role (input[type=checkbox] → "checkbox")
- * - accessibleName: aria-label → <label> → alt → title → placeholder → text
- * - textHash: own text, else contextual text (nearest li/label/td/row), else
- *   placeholder — so item toggles carry their todo text
+ * It lives in a real .js file so it is highlighted, linted and type-checked
+ * (`// @ts-check` + tsconfig.dom.json), and is exported from here as the script
+ * string Playwright evaluates. The semantics (implicit ARIA role, accessible
+ * name, contextual text) are documented at the top of `raw-fp.js`.
  */
-export const RAW_FP_SCRIPT = `(() => {
-  const SEL = "button, a, input, select, textarea, [role=button], [tabindex]";
-  const norm = (s) => (s || "").trim().replace(/\\s+/g, " ").slice(0, 80);
-  const implicitRole = (el) => {
-    const r = el.getAttribute("role");
-    if (r) return r;
-    const tag = el.tagName.toLowerCase();
-    if (tag === "a") return el.hasAttribute("href") ? "link" : "generic";
-    if (tag === "button") return "button";
-    if (tag === "textarea") return "textbox";
-    if (tag === "select") return "combobox";
-    if (tag === "summary") return "button";
-    if (tag === "input") {
-      const t = (el.getAttribute("type") || "text").toLowerCase();
-      if (t === "checkbox") return "checkbox";
-      if (t === "radio") return "radio";
-      if (t === "submit" || t === "button" || t === "reset" || t === "image") return "button";
-      if (t === "range") return "slider";
-      if (t === "hidden") return "hidden";
-      return "textbox";
-    }
-    return tag;
-  };
-  const accName = (el) => {
-    const aria = el.getAttribute("aria-label");
-    if (aria && aria.trim()) return norm(aria);
-    if (el.labels && el.labels.length > 0) {
-      const t = norm(el.labels[0].textContent);
-      if (t) return t;
-    }
-    const alt = el.getAttribute("alt");
-    if (alt && alt.trim()) return norm(alt);
-    const title = el.getAttribute("title");
-    if (title && title.trim()) return norm(title);
-    const ph = el.getAttribute("placeholder");
-    if (ph && ph.trim()) return norm(ph);
-    return norm(el.textContent);
-  };
-  const textOf = (el) => {
-    const own = norm(el.textContent);
-    if (own) return own;
-    const ctx = el.closest && el.closest("li, label, td, [role=listitem], [role=row]");
-    if (ctx) {
-      const t = norm(ctx.textContent);
-      if (t) return t;
-    }
-    return norm(el.getAttribute("placeholder"));
-  };
-  const pathOf = (el) => {
-    const parts = [];
-    let cur = el;
-    while (cur && parts.length < 6) {
-      parts.push(cur.tagName.toLowerCase());
-      cur = cur.parentElement;
-    }
-    return parts.join(">");
-  };
-  const els = Array.prototype.slice.call(document.querySelectorAll(SEL), 0, 200);
-  return els.map((el) => {
-    // No getBoundingClientRect(): it forces a full layout per element
-    // (200x per snapshot + once per e-ref validation) and box is not used
-    // by the hot-path identity check (role+name+textHash only). Zeros keep
-    // fingerprintEquals stable across scrolls instead of fragile.
-    return {
-      role: implicitRole(el),
-      accessibleName: accName(el),
-      text: textOf(el),
-      pathHash: pathOf(el),
-      box: { x: 0, y: 0, w: 0, h: 0 }
-    };
-  });
-})()`;
+import { RAW_FP_SCRIPT } from "./raw-fp.js";
+
+export { RAW_FP_SCRIPT, extractRawFingerprints } from "./raw-fp.js";
 
 /** Extract fingerprints for every snapshot-visible element, as e-refs. */
 export async function extractFingerprints(

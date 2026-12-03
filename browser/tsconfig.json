@@ -5,7 +5,10 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "skipLibCheck": true,
+    "allowJs": true,
+    "noEmit": true,
     "types": ["bun"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/browser/raw-fp.js"]
 }

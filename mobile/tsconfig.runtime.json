@@ -1,0 +1,20 @@
+{
+  // Page-only type check: the WebView runtime in src/runtime.js needs DOM types
+  // to be checked at all. It is a separate project on purpose — putting "DOM"
+  // in the package tsconfig would let server code reference `document`
+  // unnoticed, which is how a page bug becomes a runtime crash in Node.
+  //
+  // Run: bunx tsc -p tsconfig.runtime.json
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "lib": ["ES2022", "DOM"],
+    "types": []
+  },
+  "include": ["src/runtime.js"]
+}

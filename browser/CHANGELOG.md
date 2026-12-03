@@ -15,6 +15,12 @@ Notable changes per release. Format loosely follows [Keep a Changelog](https://k
   filesystem and never launches a browser. The CLI forwards the same flags, e.g.
   `effing-use observe --kind screenshot --path thrift-and-credit/reports-746.png`.
   13 new tests in `tests/artifacts.test.ts`; `tools/list` measured at 5215 bytes.
+- **`RAW_FP_SCRIPT` is authored in `src/browser/raw-fp.js`.** A real JavaScript
+  file with JSDoc and `// @ts-check`, exported both as a function (for
+  `page.evaluate`) and as `RAW_FP_SCRIPT` (its serialized source). The
+  fingerprint semantics — implicit ARIA role, accessible name, contextual text —
+  are documented where the code is. `tsconfig.dom.json` type-checks it with DOM
+  types, and `bun run check` now runs both projects.
 
 ## [0.4.0] — 2026-11-19
 

@@ -1,6 +1,6 @@
 import type { Cdp } from "./cdp.js";
 import { MobileError } from "./errors.js";
-import { RUNTIME } from "./runtime.js";
+import { RUNTIME } from "./runtime-source.js";
 
 /**
  * Evaluate one runtime call inside the page and return its JSON-decoded value.

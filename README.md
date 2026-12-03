@@ -95,10 +95,15 @@ docs/             shared docs: findings, comparison, mobile notes, releasing
 ## Tests
 
 ```bash
-bun test                                        # both packages, from the repo root
-cd browser && bunx tsc --noEmit && bun test     # browser only; live test: EFFING_LIVE_TEST=1
-cd mobile  && bunx tsc --noEmit && bun test     # mobile only;  live test: MOBILE_LIVE_TEST=1
+bun test                                     # both packages, from the repo root
+cd browser && bun run check && bun test      # tsc ×2 projects; live: EFFING_LIVE_TEST=1
+cd mobile  && bun run check && bun test      # tsc ×2 projects; live: MOBILE_LIVE_TEST=1
 ```
+
+`check` runs two TypeScript projects per package: the server, and a DOM-typed
+project that covers only the script which runs inside the page. That separation
+is what lets the page script be type-checked without letting server code use
+`document`.
 
 The root has no `package.json` on purpose — each folder installs its own
 dependencies, and the Docker builds use that folder as their build context.
@@ -109,9 +114,12 @@ server.
 
 ## Docs
 
+- [`AGENTS.md`](AGENTS.md) — the gates, the fallow workflow, and the shortcuts this repo forbids
 - [`docs/FINDINGS.md`](docs/FINDINGS.md) — measured token/speed results
 - [`docs/COMPARISON.md`](docs/COMPARISON.md) — vs Playwright MCP, feature by feature
 - [`docs/MOBILE.md`](docs/MOBILE.md) — what the mobile package verifies, and what it doesn't
+- [`docs/DX-runtime.md`](docs/DX-runtime.md) — why page scripts are `.js` files, with measurements
+- [`docs/REVIEW-2026-11-22.md`](docs/REVIEW-2026-11-22.md) — open defects from the last sweep
 - [`docs/RELEASING.md`](docs/RELEASING.md) — release tags for both packages
 
 MIT.

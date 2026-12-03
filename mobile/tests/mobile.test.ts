@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RUNTIME } from "../src/runtime.js";
+import { RUNTIME } from "../src/runtime-source.js";
 import { readCapacitorConfig } from "../src/capacitor.js";
 import { buildHar } from "../src/har.js";
 import { MobileError, toEnvelope } from "../src/errors.js";
@@ -27,14 +27,15 @@ describe("version", () => {
 });
 
 describe("webview runtime", () => {
-  // The script is assembled in TypeScript. A `${` inside it would be
-  // interpolated here and fail only at attach time, on a real device.
-  test("contains no template interpolation", () => {
-    expect(RUNTIME.includes("${")).toBe(false);
+  // The runtime is a real .js file now, so a stray `import`/`export` is the one
+  // way it can reach the WebView unparseable. `new Function` is the check that
+  // catches exactly that, on the machine, instead of on a device.
+  test("parses as a standalone script, not a module", () => {
+    expect(() => new Function(RUNTIME)).not.toThrow();
   });
 
-  test("parses as JavaScript", () => {
-    expect(() => new Function(RUNTIME)).not.toThrow();
+  test("is self-contained: no import or export statements", () => {
+    expect(/^\s*(import|export)\s/m.test(RUNTIME)).toBe(false);
   });
 
   test("exposes the calls the tools use", () => {

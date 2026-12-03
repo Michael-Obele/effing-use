@@ -62,7 +62,11 @@ graph LR
   is rewritten to the forwarded port.
 - **One runtime**: `Page.addScriptToEvaluateOnNewDocument` installs
   `window.__effing` once, so it survives reloads and each action is a single
-  `Runtime.evaluate` returning JSON.
+  `Runtime.evaluate` returning JSON. The script itself is `src/runtime.js` — a
+  real JavaScript file with JSDoc types and `// @ts-check`, handed over as text
+  by Bun's loader (`src/runtime-source.ts`) — so it is highlighted, linted and
+  type-checked instead of being an opaque string. See
+  [`DX-runtime.md`](DX-runtime.md) for why, with measurements.
 - **Refs**: indices into a per-snapshot array on the page. `box()` re-checks
   `isConnected` and scrolls into view; a detached element returns `E_STALE`
   rather than clicking a stranger. `box()` also hit-tests the centre point, so a

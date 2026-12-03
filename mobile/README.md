@@ -199,7 +199,31 @@ is off unless asked for — it can reach native plugins.
 
 ```bash
 bun install
-bunx tsc --noEmit && bun test          # 20 unit tests, no device needed
+bun run check                          # tsc, both projects (server + page runtime)
+bun test                               # 19 unit tests, no device needed
 MOBILE_LIVE_TEST=1 bun test            # WebView runtime against real Chrome
 docker compose build                   # image
+```
+
+### Static analysis
+
+From the repo root, with [fallow](https://docs.fallow.tools) installed:
+
+```bash
+fallow                      # dead code + duplication + complexity, one report
+fallow dead-code            # unused files / exports / types / deps, cycles
+fallow health --hotspots    # which function to refactor first
+fallow audit --base master  # only what a PR changed
+```
+
+`fallow.toml` at the root encodes the baseline and every intentional silence,
+each with a reason. That matters here: the default report calls ~21 exports dead
+that are used inside their own file, so `ignoreExportsUsedInFile` is on and the
+report drops from 36 findings to the 13 that are real. Always
+`fallow dead-code --trace <file>:<export>` before deleting.
+
+Full workflow, the open findings and the house rules: [`../AGENTS.md`](../AGENTS.md).
+
+```
+
 ```
