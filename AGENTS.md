@@ -6,12 +6,15 @@ re-reading everything.
 
 | Folder     | Package             | Drives                                     | Entry points                                                         |
 | ---------- | ------------------- | ------------------------------------------ | -------------------------------------------------------------------- |
-| `browser/` | `effing-use`        | headless Chromium via Playwright           | `src/index.ts` stdio · `src/http.ts` HTTP `:3123` · `src/cli.ts` CLI |
+| `browser/` | `effing-use`        | headless Chromium via Playwright, or your real Chrome via the companion extension | `src/index.ts` stdio · `src/http.ts` HTTP `:3123` · `src/relay.ts` relay `:19988` · `src/cli.ts` CLI |
+| `browser/extension/` | `effing-use-extension` (private) | MV3 extension: `chrome.debugger` → your tabs | WXT: `entrypoints/background.ts` · `entrypoints/content.ts` · `entrypoints/onboarding` · `entrypoints/settings` |
 | `mobile/`  | `effing-use-mobile` | an Android/Capacitor WebView via adb + CDP | `src/index.ts` stdio · `src/http.ts` HTTP `:3130`                    |
 
 Each folder is self-contained: own `package.json`, lockfile, tests, `Dockerfile`,
 `compose.yaml`. **There is no root `package.json` on purpose.** Run every command
-from inside the package it belongs to.
+from inside the package it belongs to. The extension is its own WXT package
+inside `browser/extension/`, with its own lockfile, because WXT needs its own
+build config.
 
 ## The gates, and what each one is for
 
@@ -19,8 +22,16 @@ from inside the package it belongs to.
 # browser/
 bun install
 bun run check     # tsc: the server, THEN tsconfig.dom.json (the page extractor)
-bun test          # 64 pass / 3 skip
+bun test          # 99 pass / 3 skip
 bun run start:http
+
+# the companion extension (its own package)
+cd extension && bun install && bun run check && bun run build
+cd .. && bun run test:extension    # builds, then real-extension E2E
+
+# the in-Docker lane (container up, extension connected on the host)
+EFFING_RELAY_PORT=20988 docker compose up --build -d
+bun scripts/docker-e2e.ts          # real Chrome -> published relay -> MCP in Docker -> :5173
 
 # mobile/
 bun install
@@ -68,6 +79,9 @@ These are the shapes that hid defects before. If you reach for one, stop:
 | Don't                                                            | Do                                                  | Why                                                                                        |
 | ---------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `ok: true` after dispatching an action                           | read the effect back and report it                  | `scroll` reports `moved/delta/from/to`; a no-op returns `atEnd: true` + hint               |
+| falling back to a fresh headless Chromium when attach is configured | fail with a clear message, or ask for a tab       | a controlled Chrome has no extension and none of the user's logins; it looks successful and answers the wrong question |
+| closing a tab the user lent                                      | `E_TAB_LENT`; only agent-owned tabs close           | the tab is the user's, not ours                                                             |
+| trusting any peer on a published relay port                      | keep the peer guard + Origin check, opt in explicitly | Docker NAT makes the host browser look like `172.17.0.1`; that is a reason to configure trust, not to remove the check |
 | `catch {}` / `.catch(() => …)` around something the caller needs | let it throw, or return the failure in the envelope | a swallowed `adb` error becomes `E_NO_APP` — a wrong diagnosis with a fix that cannot work |
 | a parameter accepted and never read                              | evaluate it or delete it from the schema            | `expect` was declared, schemad, and never read                                             |
 | a whole file excluded to silence one finding                     | fix the finding, or suppress that one symbol        | see `fallow.toml`                                                                          |

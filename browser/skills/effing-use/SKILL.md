@@ -1,6 +1,6 @@
 ---
 name: effing-use
-description: Drive a headless Chromium browser through 3 token-efficient MCP tools (browser_act, browser_observe, browser_extract). Use when automating web pages, scraping structured data, screenshotting UIs, filling forms, or testing web flows.
+description: Drive a browser through 3 token-efficient MCP tools (browser_act, browser_observe, browser_extract) — either a managed headless Chromium or the user's real Chrome through the companion extension. Use when automating web pages, scraping structured data, screenshotting UIs, filling forms, or testing web flows.
 license: MIT
 compatibility: Requires the effing-use MCP server (Bun + Playwright Chromium). Works over stdio or Streamable HTTP at /mcp.
 metadata:
@@ -13,6 +13,34 @@ metadata:
 Three tools cover 100% of the interaction surface at ~4–10x lower token
 cost than 21-tool browser servers. `tools/list` is ~5.2KB (measured with
 `bun bench/mcp-size.ts bun browser/src/index.ts`).
+
+## Which browser am I driving?
+
+There are two lanes behind the same three tools:
+
+- **Managed** (default): effing-use launches and owns a headless Chromium.
+- **Attached**: the user installed the effing-use browser extension and the
+  server runs with `EFFING_ATTACH=cdp`. You drive *their* Chrome, with their
+  logins, 2FA and already-open tabs. The relay scopes what you can see.
+
+Rules, in order:
+
+1. If the user says "use my browser", "my Chrome", "the tab I have open", or the
+   runtime is attached, **never launch a fresh controlled browser**. A new
+   headless Chromium has no extension and none of their logins; it looks like
+   it works and answers the wrong question.
+2. If the extension lane is configured but nothing is connected, **do not fall
+   back to headless**. Say what is missing and ask the user to connect the
+   extension or lend a tab. Falling back silently is the failure mode this
+   section exists to prevent.
+3. If the user has not asked for their browser, the managed lane is fine and
+   cheaper.
+4. `browser_observe kind=tabs` shows `owner: "agent" | "user"`. Never close a
+   user-lent tab: the engine returns `E_TAB_LENT`. It is theirs.
+5. When a step needs a human (login, 2FA, payment), call
+   `browser_act action=handoff value="Sign in, then continue"`. It shows a
+   "Your turn" card and blocks input until they press Continue (or it times
+   out). Do not try to type passwords yourself.
 
 ## The loop (always follow this order)
 
@@ -38,6 +66,7 @@ Rules:
 `scroll` (`up`/`down`/`top`/`bottom` or a target), `back`/`forward`/`reload`,
 `wait` (`ms:500`, `text:Saved`, or a ref), `dialog_accept`/`dialog_dismiss` (arm before the triggering step),
 `resize` (`1280x800` in `value`), `tab_new`/`tab_select`/`tab_close`, `close`,
+`handoff` (message in `value`: shows the user a "Your turn" card and waits),
 `goal` (deterministic add-todo/search planner, else `E_GOAL_UNCLEAR` + `suggestedSteps`; counts as a mutation — subject to the `mustObserve` guard, evidence, and recording),
 `batch` (needs `steps[]`), `note` (append to task state), `record_start`/`record_stop` (capture flow), `compile` (standalone `.ts` + SKILL.md; selectors resolved id → name → ARIA → data-\* → placeholder → text), `replay` (deterministic replay; runs benign steps, halts AT approval-gated steps).
 `expect` mini-language: `url~<regex>` | `text~<regex>` | `visible=<css>` | `gone=<css>` — evaluated in code, returns `E_EXPECT` or `E_BAD_EXPECT`.
@@ -51,7 +80,7 @@ Rules:
 `trace_start`/`trace_stop` (Playwright trace zip), `state` (task notes + lastActions ring).
 
 Errors always come back as `{ ok: false, code, message, hint }` with codes
-`E_NOT_FOUND | E_TIMEOUT | E_NO_PAGE | E_BAD_INPUT | E_GOAL_UNCLEAR | E_STALE | E_EXPECT | E_BAD_EXPECT | E_MUST_OBSERVE | E_APPROVAL_REQUIRED` — never a stack trace.
+`E_NOT_FOUND | E_TIMEOUT | E_NO_PAGE | E_BAD_INPUT | E_GOAL_UNCLEAR | E_STALE | E_EXPECT | E_BAD_EXPECT | E_MUST_OBSERVE | E_APPROVAL_REQUIRED | E_TAB_LENT | E_HANDOFF | E_LOCALHOST_UNREACHABLE` — never a stack trace.
 
 ## CLI face (same engine, no MCP client needed)
 

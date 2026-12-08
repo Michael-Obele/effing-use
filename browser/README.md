@@ -58,6 +58,35 @@ Re-run `bunx playwright install chromium --only-shell` whenever you bump the `pl
 
 Both expose the same 3 bins: `effing-use` = CLI (HTTP client), `effing-use-stdio` = MCP stdio, `effing-use-http` = MCP http. Don't mix them — `effing-use` alone is **not** an MCP server (it prints CLI help and exits, causing `Failed to parse message` / `MCP server has stopped`).
 
+## Use your real browser (companion extension)
+
+The default lane launches a headless Chromium. The extension lane drives the Chrome you are already using, with your logins, 2FA and open tabs:
+
+```bash
+# build the extension (WXT + Svelte)
+cd extension && bun install && bun run build      # -> extension/dist/chrome-mv3
+
+# load it: chrome://extensions -> Developer mode -> Load unpacked -> extension/dist/chrome-mv3
+# then start the relay and the server in attach mode
+cd .. && bun src/relay.ts                          # ws://127.0.0.1:19988/extension
+EFFING_ATTACH=cdp bun src/http.ts
+```
+
+Open the extension's Options page to see the relay connection. Agents open their own tabs, grouped and collapsed; click the toolbar button on any tab to lend it to the agent (badge `ON`), click again to take it back. Agent-created tabs are closed after 10 idle minutes by default.
+
+When an agent needs you to sign in, call `browser_act action=handoff value="Sign in, then continue"`: the tab shows a **Your turn** card, agent input is locked, and it resumes when you press **Continue**.
+
+Docker:
+
+```bash
+docker compose up --build -d       # publishes 19988, runs with EFFING_ATTACH=cdp
+```
+
+The container's relay sees your host browser as a private peer, so compose sets `EFFING_ALLOW_PRIVATE_PEERS=1`; the relay still requires a `chrome-extension://` origin. If 19988 is taken, set `EFFING_RELAY_PORT=20988` and use the same address in the extension.
+
+> [!NOTE]
+> Attach mode never falls back to launching a new browser. If the extension is not connected, tool calls fail with a clear message instead of silently opening a fresh Chromium with none of your sessions.
+
 ## Agent skill
 
 `skills/effing-use/SKILL.md` is the half of this package that is not code. It

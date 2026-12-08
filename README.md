@@ -6,8 +6,14 @@ everything on each observation.
 
 | Folder                 | Package             | Drives                                        | Runs as                    |
 | ---------------------- | ------------------- | --------------------------------------------- | -------------------------- |
-| [`browser/`](browser/) | `effing-use`        | headless Chromium, through Playwright         | Bun, Docker, stdio or HTTP |
+| [`browser/`](browser/) | `effing-use`        | headless Chromium through Playwright, or your real Chrome through the companion extension | Bun, Docker, stdio or HTTP |
 | [`mobile/`](mobile/)   | `effing-use-mobile` | an Android/Capacitor WebView, through adb+CDP | Bun, Docker, stdio         |
+
+The browser package also ships a companion MV3 extension
+([`browser/extension/`](browser/extension/), WXT + Svelte). With it installed,
+`EFFING_ATTACH=cdp` lets agents drive the Chrome you are already signed into
+instead of a fresh headless browser: tab lending, grouped agent tabs, and a
+"Your turn" handoff card for logins and 2FA.
 
 Each folder is a complete package: its own `package.json`, lockfile, tests,
 `Dockerfile`, `compose.yaml`, README and CHANGELOG. Nothing at the repo root is

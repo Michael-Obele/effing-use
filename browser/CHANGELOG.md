@@ -4,6 +4,23 @@ Notable changes per release. Format loosely follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+- **Your real browser, through a companion extension and a loopback relay.**
+  New `EFFING_ATTACH=cdp` lane: instead of launching Chromium, effing-use
+  attaches over CDP to a relay (`src/relay.ts`, default `127.0.0.1:19988`) that
+  the MV3 extension (`extension/`, WXT + Svelte) dials into. The extension
+  executes `chrome.debugger` commands on tabs, and the relay presents a
+  Chrome-shaped CDP endpoint so the existing Playwright engine runs unchanged.
+  Agent tabs are grouped and closed when idle; the toolbar button lends a tab
+  (and takes it back); `browser_act action=handoff` shows a "Your turn" card and
+  locks agent input until the user presses Continue. The relay only accepts
+  loopback or explicitly trusted private peers (Docker's published port makes
+  the host browser look like `172.17.0.1`), checks the `chrome-extension://`
+  Origin, and can require a pairing code on remote relays. Docker publishes
+  `19988` and runs attach mode by default; `bun scripts/docker-e2e.ts` drives
+  `http://127.0.0.1:5173` through the real extension from a container.
+  Tests: relay protocol/security/registry/pairing units, a CDP-shim integration
+  suite that puts Playwright in front of the relay, a real-extension E2E, and
+  the Docker cross-boundary run.
 - **Artifact paths you choose, and a way to find them again.**
   `browser_observe kind=screenshot` (and `kind=pdf` / `trace_start` on
   `browser_extract`) now accept `path`, `dir` and `filename`. A relative path or

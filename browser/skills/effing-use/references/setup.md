@@ -56,6 +56,37 @@ The container listens on 3123 internally; only the host-side port moves.
   the edge (reverse proxy, Cloudflare Tunnel, Tailscale) — never bake certs
   into the image.
 
+## Option C — your real browser (companion extension)
+
+This is the lane for "use my Chrome": your logins, your 2FA, your open tabs.
+
+```bash
+# 1. build the extension once
+cd browser/extension && bun install && bun run build
+# -> dist/chrome-mv3   (load it at chrome://extensions, Developer mode, Load unpacked)
+
+# 2. start the relay (or let the MCP server embed it: EFFING_RELAY_EMBEDDED=1)
+cd browser && bun src/relay.ts          # ws://127.0.0.1:19988/extension
+
+# 3. run the server in attach mode
+EFFING_ATTACH=cdp EFFING_CDP_URL=http://127.0.0.1:19988 bun src/http.ts
+```
+
+The extension's Options / onboarding page shows the relay address and the
+connection state. Click the toolbar button on a tab to lend it to the agent;
+click again to take it back.
+
+Docker: `docker compose up` publishes the relay on 19988 and runs the server
+with `EFFING_ATTACH=cdp` already. If 19988 is taken, use
+`EFFING_RELAY_PORT=20988 docker compose up` and set the same address in the
+extension. The relay inside the container sees the host browser as a private
+peer, which is why compose sets `EFFING_ALLOW_PRIVATE_PEERS=1`; it still checks
+that the connection comes from a `chrome-extension://` origin.
+
+Remote relay (another computer): start it with `EFFING_PAIRING=1`, copy the
+printed `XXXX-XXXX` code into the extension's "Agent on another computer" form,
+and remember plain `ws://` is not encrypted — use an SSH tunnel or TLS.
+
 ## Environment
 
 All optional; defaults shown (see `.env.example`):
@@ -70,6 +101,17 @@ All optional; defaults shown (see `.env.example`):
 | `OUTPUT_DIR`           | `.browser-use` | all file outputs land here                     |
 | `OUTPUT_MAX_CHARS`     | `4000`         | inline cap; full text goes to the file         |
 | `ALLOW_EVAL`           | `false`        | no raw JS eval path unless explicitly enabled  |
+| `EFFING_ATTACH`        | `launch`       | `cdp` drives an existing browser instead       |
+| `EFFING_CDP_URL`       | `http://127.0.0.1:19988` | relay the agent attaches to           |
+| `EFFING_RELAY_PORT`    | `19988`        | relay listen / compose host port              |
+| `EFFING_RELAY_HOST`    | `127.0.0.1`    | `0.0.0.0` in Docker (published port needs it)  |
+| `EFFING_RELAY_EMBEDDED` | unset         | `1` runs the relay in the server process       |
+| `EFFING_ALLOW_PRIVATE_PEERS` | `0`      | trust Docker-published / LAN peers (Origin still checked) |
+| `EFFING_ALLOW_ANY_EXTENSION` | `0`      | accept any `chrome-extension://` origin        |
+| `EFFING_EXTENSION_IDS`  | empty         | comma-separated extension ids when narrowing  |
+| `EFFING_PAIRING`       | unset          | `1` prints a pairing code for a remote relay   |
+| `EFFING_RELAY_TOKEN`   | unset          | fixed pairing code instead of a random one     |
+| `EFFING_HANDOFF_TIMEOUT_MS` | `600000`  | how long `handoff` waits for the human         |
 
 ## Gitignore contract
 
