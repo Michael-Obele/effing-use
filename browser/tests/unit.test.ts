@@ -27,8 +27,8 @@ describe("stamp()", () => {
 });
 
 describe("tool surface", () => {
-  test("exactly 32 act actions (v2: +note, record_start, record_stop, compile, replay)", () => {
-    expect(ACT_ACTIONS.length).toBe(32);
+  test("exactly 33 act actions (v2: +note, record_start, record_stop, compile, replay; v3: +handoff)", () => {
+    expect(ACT_ACTIONS.length).toBe(33);
   });
 });
 

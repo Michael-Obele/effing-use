@@ -15,11 +15,13 @@
   "bin": {
     "effing-use": "src/cli.ts",
     "effing-use-http": "src/http.ts",
-    "effing-use-stdio": "src/index.ts"
+    "effing-use-stdio": "src/index.ts",
+    "effing-use-relay": "src/relay.ts"
   },
   "files": [
     "src",
     "skills",
+    "extension/dist",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -31,6 +33,10 @@
   "scripts": {
     "start": "bun src/index.ts",
     "start:http": "bun src/http.ts",
+    "relay": "bun src/relay.ts",
+    "ext:build": "cd extension && bun run build",
+    "ext:check": "cd extension && bun run check",
+    "test:extension": "bun run ext:build && bun test tests/extension-e2e.test.ts",
     "dev": "bun --watch src/index.ts",
     "dev:http": "bun --watch src/http.ts",
     "check": "bunx tsc --noEmit && bunx tsc -p tsconfig.dom.json",

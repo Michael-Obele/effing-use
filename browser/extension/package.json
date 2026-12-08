@@ -1,0 +1,20 @@
+{
+  "name": "effing-use-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Companion Chrome extension for effing-use: lets an agent drive your real browser.",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "check": "wxt prepare && tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@wxt-dev/module-svelte": "^2.0.5",
+    "svelte": "^5.60.2",
+    "typescript": "^7.0.2",
+    "wxt": "^0.21.5"
+  }
+}

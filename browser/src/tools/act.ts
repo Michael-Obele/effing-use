@@ -40,6 +40,7 @@ export const ACT_ACTIONS = [
   "tab_select",
   "tab_close",
   "resize",
+  "handoff",
   "note",
   "record_start",
   "record_stop",

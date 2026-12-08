@@ -22,3 +22,11 @@ mobile/.dx-bench/
 
 # fallow CI artefacts
 fallow-*.json
+
+# WXT build cache
+browser/extension/.wxt/
+
+# Locally unzipped/loaded extension builds (reproduce with: cd browser/extension && bun run zip)
+effing-use-extension/
+effing-use-extension-*/
+effing-use-extension-*.zip

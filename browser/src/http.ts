@@ -1,6 +1,9 @@
 #!/usr/bin/env bun
 import { HttpTransport } from "@tmcp/transport-http";
 import { server } from "./server.js";
+import { maybeStartEmbeddedRelay } from "./relay/embedded.js";
+
+maybeStartEmbeddedRelay();
 
 const port = Number(process.env.PORT ?? 3123);
 

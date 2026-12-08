@@ -47,6 +47,14 @@ import {
 } from "./identity.js";
 import { ensureLoopbackBridge, inContainer } from "./bridge.js";
 import {
+  closeTab,
+  currentIndex,
+  listTabs,
+  newTab,
+  setCurrentTab,
+  setKeepOpen,
+} from "./tabs.js";
+import {
   formatEventLine,
   parseSince,
   readJournal,
@@ -81,6 +89,7 @@ export type ActAction =
   | "tab_select"
   | "tab_close"
   | "resize"
+  | "handoff"
   | "note"
   | "record_start"
   | "record_stop"
@@ -145,11 +154,13 @@ async function navigate(
     /* not a URL — let goto produce the real parse error */
   }
 
-  if (port && loopback && process.env.EFFING_NO_BRIDGE !== "1") {
+  if (port && loopback && config.attach !== "cdp" && process.env.EFFING_NO_BRIDGE !== "1") {
+    if (process.env.EFFING_DEBUG) console.error(`[effing-use] navigate bridge probe ${port}`);
     const br = await ensureLoopbackBridge(port, {
       disabled: process.env.EFFING_BRIDGE === "0",
       host: process.env.EFFING_BRIDGE_HOST || undefined,
     });
+    if (process.env.EFFING_DEBUG) console.error(`[effing-use] navigate bridge ${JSON.stringify(br)}`);
     if (br.bridged) {
       (page as unknown as Record<string, unknown>).__bridgedVia = br.via;
     } else if (
@@ -175,7 +186,9 @@ async function navigate(
   // document actually arrived; if it did, proceed and flag it as a slow load
   // rather than reporting a false failure.
   try {
+    if (process.env.EFFING_DEBUG) console.error(`[effing-use] page.goto ${url}`);
     await page.goto(url, { waitUntil: "domcontentloaded", timeout });
+    if (process.env.EFFING_DEBUG) console.error(`[effing-use] page.goto done ${page.url()}`);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     const isTimeout = /Timeout .* exceeded|TimeoutError|waiting until/i.test(
@@ -433,18 +446,28 @@ export async function doAct(
   const urlBefore = page.url();
   let domBefore: string | null = null;
   const domCap = config.domCapChars ?? 20000;
-  try {
-    // textContent, not innerText: innerText forces a full layout/style recalc
-    // in the renderer (expensive under SwiftShader software rendering).
-    // textContent is layout-free and sufficient for change detection.
-    domBefore = await page
-      .evaluate(
-        (cap: number) => document.body?.textContent?.slice(0, cap) ?? "",
-        domCap,
-      )
-      .catch(() => null);
-  } catch {
-    domBefore = null;
+  // A fresh about:blank tab has no DOM worth diffing, and reading it can hang
+  // while Playwright sets up its utility world over an attached browser. Every
+  // first action is a navigation anyway, so skip it there; elsewhere bound the
+  // read so a stuck utility world degrades to "unknown before" instead of
+  // hanging the whole tool call.
+  if (!/^(about:blank|chrome|edge|devtools):/i.test(urlBefore)) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      domBefore = await Promise.race([
+        page.evaluate(
+          (cap: number) => document.body?.textContent?.slice(0, cap) ?? "",
+          domCap,
+        ),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), 5000);
+        }),
+      ]);
+    } catch {
+      domBefore = null;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
   const consoleBefore = getConsoleLogs(sid).length;
   const networkBefore = getNetworkLogs(sid).length;
@@ -692,6 +715,42 @@ export async function doAct(
         result = { ...(await liteState(page)), viewport: value };
         break;
       }
+      case "handoff": {
+        if (config.attach !== "cdp")
+          throw new EngineError(
+            "E_BAD_INPUT",
+            "Handoff needs the real-browser extension lane.",
+            "Set EFFING_ATTACH=cdp and connect the effing-use extension, or just ask the user in chat.",
+          );
+        const message = value ?? target ?? "Finish this step, then continue.";
+        let res: Response;
+        try {
+          res = await fetch(`${config.cdpUrl.replace(/\/$/, "")}/v1/handoff`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              sessionId: sid,
+              message,
+              timeoutMs: config.handoffTimeoutMs,
+            }),
+          });
+        } catch (error) {
+          throw new EngineError(
+            "E_HANDOFF",
+            `Cannot reach the relay at ${config.cdpUrl}: ${error instanceof Error ? error.message : String(error)}`,
+            "Start effing-use-relay, or check EFFING_CDP_URL.",
+          );
+        }
+        const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!res.ok || body.ok === false)
+          throw new EngineError(
+            "E_HANDOFF",
+            String(body.error ?? `Handoff failed (${res.status}).`),
+            "Check that the extension is connected and the agent has an attached tab.",
+          );
+        result = { outcome: body.outcome, message };
+        break;
+      }
       case "tab_new": {
         if (!opts?.context)
           throw new EngineError(
@@ -699,55 +758,32 @@ export async function doAct(
             "No context.",
             "Retry the call; session context is attached server-side.",
           );
-        const p = await opts.context.newPage();
-        if (value ?? target)
-          await p.goto((value ?? target)!, {
-            waitUntil: "domcontentloaded",
-            timeout,
-          });
+        const p = await newTab(sid, opts.context, (value ?? target) || undefined);
         result = {
           url: p.url(),
-          tabs: opts.context.pages().map((x) => x.url()),
+          tabs: listTabs(sid).map((t) => t.page.url()),
         };
         break;
       }
       case "tab_select": {
-        if (!opts?.context)
-          throw new EngineError(
-            "E_NO_PAGE",
-            "No context.",
-            "Retry the call; session context is attached server-side.",
-          );
         const i = Number(target ?? value ?? 0);
-        const pages = opts.context.pages();
-        if (!pages[i])
-          throw new EngineError(
-            "E_BAD_INPUT",
-            `No tab at index ${i}.`,
-            "Call browser_observe kind=tabs for the tab list.",
-          );
-        await pages[i].bringToFront();
-        result = { url: pages[i].url() };
+        const tab = setCurrentTab(sid, i);
+        await tab.page.bringToFront().catch(() => undefined);
+        result = {
+          url: tab.page.url(),
+          current: currentIndex(sid),
+          owner: tab.owner,
+        };
         break;
       }
       case "tab_close": {
-        if (!opts?.context)
-          throw new EngineError(
-            "E_NO_PAGE",
-            "No context.",
-            "Retry the call; session context is attached server-side.",
-          );
-        const pages = opts.context.pages();
         const raw = target ?? value;
-        const i = raw == null || raw === "" ? pages.length - 1 : Number(raw);
-        if (!pages[i])
-          throw new EngineError(
-            "E_BAD_INPUT",
-            `No tab at index ${i}.`,
-            "Call browser_observe kind=tabs for the tab list.",
-          );
-        await pages[i].close();
-        result = { closed: i, tabs: opts.context.pages().map((x) => x.url()) };
+        const i = raw == null || raw === "" ? listTabs(sid).length - 1 : Number(raw);
+        await closeTab(sid, i);
+        result = {
+          closed: i,
+          tabs: listTabs(sid).map((t) => t.page.url()),
+        };
         break;
       }
       case "close":
@@ -1253,8 +1289,19 @@ export async function doObserve(
       };
     }
     case "tabs": {
-      const ctx = opts?.context ?? page.context();
-      return { tabs: ctx.pages().map((p) => p.url()) };
+      const tabs = listTabs(opts?.sessionId ?? "default");
+      return {
+        tabs: tabs.map((t) => t.page.url()),
+        current: currentIndex(opts?.sessionId ?? "default"),
+        details: tabs.map((t, index) => ({
+          index,
+          url: t.page.url(),
+          owner: t.owner,
+          access: t.access,
+          keepOpen: t.keepOpen,
+          current: index === currentIndex(opts?.sessionId ?? "default"),
+        })),
+      };
     }
     case "focused": {
       const html = await page.evaluate(

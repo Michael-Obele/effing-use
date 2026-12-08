@@ -21,6 +21,11 @@ const ConfigSchema = v.object({
   stateMaxLines: v.optional(v.number(), 40),
   recordRedact: v.optional(v.boolean(), true),
   effingUseUrl: v.optional(v.string(), "http://localhost:3123/mcp"),
+  // Real-browser lane: connect to an existing browser through the relay
+  // instead of launching our own Chromium. `launch` keeps every old default.
+  attach: v.optional(v.picklist(["launch", "cdp"]), "launch"),
+  cdpUrl: v.optional(v.string(), "http://127.0.0.1:19988"),
+  handoffTimeoutMs: v.optional(v.number(), 600000),
   // CPU / lifecycle tuning. All env-overridable, all have safe defaults so
   // existing setups see lower idle CPU with no config change.
   idleTtlMs: v.optional(v.number(), 300000),
@@ -71,6 +76,9 @@ export function loadConfig(): Config {
     stateMaxLines: Number(process.env.STATE_MAX_LINES ?? 40),
     recordRedact: process.env.RECORD_REDACT !== "false",
     effingUseUrl: process.env.EFFING_USE_URL ?? "http://localhost:3123/mcp",
+    attach: process.env.EFFING_ATTACH === "cdp" ? "cdp" : "launch",
+    cdpUrl: process.env.EFFING_CDP_URL ?? "http://127.0.0.1:19988",
+    handoffTimeoutMs: Number(process.env.EFFING_HANDOFF_TIMEOUT_MS ?? 600000),
     idleTtlMs: Number(process.env.EFFING_IDLE_TTL_MS ?? 300000),
     browserTtlMs: Number(process.env.EFFING_BROWSER_TTL_MS ?? 600000),
     blockAssets: parseBlockAssets(process.env.EFFING_BLOCK_ASSETS),

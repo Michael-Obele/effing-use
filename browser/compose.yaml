@@ -17,6 +17,10 @@ services:
       # (container always listens on 3123 internally, so only the
       # left-hand side changes — healthcheck and app config stay as-is)
       - "${EFFING_PORT:-3123}:3123"
+      # The browser extension runs in YOUR Chrome on the host and dials the
+      # relay inside this container. Publish it, or the extension has nowhere
+      # to connect.
+      - "${EFFING_RELAY_PORT:-19988}:19988"
     # Cap the blast radius: without limits one heavy page (software GL +
     # 4 raster threads fanning out over the host) can sit at 400%+ and push
     # host load past core count. 2 CPUs is plenty for an agent browser;
@@ -56,6 +60,28 @@ services:
       # Host: header back to localhost so Vite >=6 `server.allowedHosts`
       # accepts it. Set to "0" to disable, or override the gateway host.
       EFFING_BRIDGE: "1"
+      # Real-browser lane. The relay runs inside this container (same process
+      # as the MCP server, port 19988 published above); the extension in your
+      # Chrome connects to it. EFFING_ATTACH=cdp means tools drive YOUR Chrome,
+      # not the headless Chromium in this image. If the extension is not
+      # connected, tools fail with a clear message instead of silently opening
+      # a fresh browser. Set EFFING_ATTACH=launch to go back to headless.
+      EFFING_ATTACH: "cdp"
+      EFFING_CDP_URL: "http://127.0.0.1:19988"
+      EFFING_RELAY_EMBEDDED: "1"
+      EFFING_RELAY_PORT: "19988"
+      # A published port forwards to the container interface, not its
+      # loopback, so the relay must listen on 0.0.0.0 here. The peer guard in
+      # src/relay/security.ts is what decides who may connect.
+      EFFING_RELAY_HOST: "0.0.0.0"
+      # A published Docker port makes the host browser look like the docker
+      # gateway (172.17.0.1), not loopback. Trust private peers explicitly;
+      # the extension Origin check still applies.
+      EFFING_ALLOW_PRIVATE_PEERS: "1"
+      # The unpacked extension's id depends on where you loaded it from, so
+      # Docker cannot know it. Any chrome-extension:// origin is accepted on
+      # this trusted local port; set EFFING_EXTENSION_IDS to narrow it.
+      EFFING_ALLOW_ANY_EXTENSION: "1"
     extra_hosts:
       # Required on Linux engines (no built-in host.docker.internal). On
       # Docker Desktop this is a no-op — the name already resolves.

@@ -9,6 +9,15 @@ import {
 } from "playwright";
 import type { Config } from "../config.js";
 import { appendEvent, clearJournalState, flushJournal } from "./journal.js";
+import { attach, detach, detachAll } from "./attach.js";
+import {
+  clearSessionTabs,
+  closeAgentTabs,
+  currentPage,
+  newTab,
+  reconcileTabs,
+  watchContext,
+} from "./tabs.js";
 
 type ConsoleEntry = {
   type: string;
@@ -50,6 +59,8 @@ let browser: Browser | null = null;
 let browserLastUsed = Date.now();
 let browserStartedAt: number | null = null;
 let reaperStarted = false;
+/** Last use per attached session (attach mode keeps no SessionEntry). */
+const attachLastUsed = new Map<string, number>();
 
 interface SessionEntry {
   context: BrowserContext;
@@ -167,6 +178,7 @@ export function touchSession(sessionId = "default"): void {
     s.calls += 1;
   }
   browserLastUsed = now;
+  if (attachLastUsed.has(sessionId)) attachLastUsed.set(sessionId, now);
 }
 
 function ensureReaper(config: Config): void {
@@ -186,16 +198,26 @@ async function reapIdle(config: Config): Promise<void> {
   if (idleTtl > 0) {
     for (const [id, e] of [...sessions]) {
       if (now - e.lastUsed > idleTtl) {
+        if (config.attach === "cdp") {
+          await closeSession(id);
+          continue;
+        }
         await e.context.close().catch(() => undefined);
         await flushJournal(id).catch(() => undefined);
         clearJournalState(id);
         sessions.delete(id);
+        clearSessionTabs(id);
         if (process.env.EFFING_DEBUG) {
           console.error(
             `[effing-use] reaped idle session "${id}" after ${Math.round((now - e.lastUsed) / 1000)}s`,
           );
         }
       }
+    }
+  }
+  if (config.attach === "cdp" && idleTtl > 0) {
+    for (const [id, last] of [...attachLastUsed]) {
+      if (now - last > idleTtl) await closeSession(id);
     }
   }
   if (browser && sessions.size === 0 && browserTtl > 0) {
@@ -300,6 +322,23 @@ export async function getPage(
   sessionId = "default",
 ): Promise<Page> {
   ensureReaper(config);
+  if (config.attach === "cdp") {
+    const dbg = (m: string) => process.env.EFFING_DEBUG && console.error(`[effing-use] attach ${m}`);
+    dbg(`getPage(${sessionId}) start`);
+    const { context } = await attach(config.cdpUrl, sessionId, config.timeoutMs);
+    dbg(`connected, context pages=${context.pages().length}`);
+    watchContext(sessionId, context, "attach");
+    reconcileTabs(sessionId, context);
+    attachLastUsed.set(sessionId, Date.now());
+    let page = currentPage(sessionId);
+    if (!page || page.isClosed()) {
+      dbg("creating tab");
+      page = await newTab(sessionId, context);
+      dbg(`tab created ${page.url()}`);
+    }
+    touchSession(sessionId);
+    return page;
+  }
   const existing = sessions.get(sessionId);
   if (existing && !existing.page.isClosed()) {
     touchSession(sessionId);
@@ -315,7 +354,8 @@ export async function getPage(
     reducedMotion: config.reducedMotion ? "reduce" : undefined,
   });
   await applyAssetBlocking(context, config);
-  const page = await context.newPage();
+  watchContext(sessionId, context, "launch");
+  const page = await newTab(sessionId, context);
   const now = Date.now();
   const entry: SessionEntry = {
     context,
@@ -418,6 +458,11 @@ export async function getContext(
   config: Config,
   sessionId = "default",
 ): Promise<BrowserContext> {
+  if (config.attach === "cdp") {
+    const { context } = await attach(config.cdpUrl, sessionId, config.timeoutMs);
+    watchContext(sessionId, context, "attach");
+    return context;
+  }
   const existing = sessions.get(sessionId);
   if (existing && !existing.page.isClosed()) {
     touchSession(sessionId);
@@ -464,11 +509,17 @@ export async function closeSession(sessionId = "default"): Promise<void> {
     clearJournalState(sessionId);
     sessions.delete(sessionId);
   }
+  await closeAgentTabs(sessionId).catch(() => undefined);
+  await detach(sessionId).catch(() => undefined);
+  clearSessionTabs(sessionId);
+  attachLastUsed.delete(sessionId);
   browserLastUsed = Date.now();
 }
 
 export async function closeAll(): Promise<void> {
   for (const id of [...sessions.keys()]) await closeSession(id);
+  for (const id of [...attachLastUsed.keys()]) await closeSession(id);
+  await detachAll();
   if (browser) {
     await browser.close().catch(() => undefined);
     browser = null;

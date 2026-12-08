@@ -25,6 +25,8 @@ ENV PORT="3123"
 RUN mkdir -p /app/.browser-use
 
 EXPOSE 3123
+# The relay the browser extension connects to (published by compose).
+EXPOSE 19988
 
 # Streamable HTTP transport (MCP at /mcp) so any local VS Code instance
 # can reach the server over http://localhost:3123/mcp
