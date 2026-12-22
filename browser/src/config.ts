@@ -23,8 +23,14 @@ const ConfigSchema = v.object({
   effingUseUrl: v.optional(v.string(), "http://localhost:3123/mcp"),
   // Real-browser lane: connect to an existing browser through the relay
   // instead of launching our own Chromium. `launch` keeps every old default.
-  attach: v.optional(v.picklist(["launch", "cdp"]), "launch"),
+  // `zen` speaks WebDriver BiDi to a Firefox-based Zen window.
+  attach: v.optional(v.picklist(["launch", "cdp", "zen"]), "launch"),
   cdpUrl: v.optional(v.string(), "http://127.0.0.1:19988"),
+  // Zen lane: the BiDi websocket and the browsing context to drive. No
+  // context is guessed by index, so `zenContext` is how a user with several
+  // windows open says which one is ours.
+  zenUrl: v.optional(v.string(), "ws://127.0.0.1:9222/session"),
+  zenContext: v.optional(v.string()),
   handoffTimeoutMs: v.optional(v.number(), 600000),
   // CPU / lifecycle tuning. All env-overridable, all have safe defaults so
   // existing setups see lower idle CPU with no config change.
@@ -46,6 +52,17 @@ function parseJournalMaxBytes(raw: string | undefined): number {
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) return DEFAULT;
   return Math.max(10_000, Math.floor(n));
+}
+
+/**
+ * The attach lane from `EFFING_ATTACH`. Exact match only, so an unknown or
+ * misspelt value keeps the old `launch` behaviour instead of silently
+ * switching lanes.
+ */
+function parseAttach(raw: string | undefined): "launch" | "cdp" | "zen" {
+  if (raw === "cdp") return "cdp";
+  if (raw === "zen") return "zen";
+  return "launch";
 }
 
 function parseBlockAssets(raw: string | undefined): string[] {
@@ -76,8 +93,12 @@ export function loadConfig(): Config {
     stateMaxLines: Number(process.env.STATE_MAX_LINES ?? 40),
     recordRedact: process.env.RECORD_REDACT !== "false",
     effingUseUrl: process.env.EFFING_USE_URL ?? "http://localhost:3123/mcp",
-    attach: process.env.EFFING_ATTACH === "cdp" ? "cdp" : "launch",
+    attach: parseAttach(process.env.EFFING_ATTACH),
     cdpUrl: process.env.EFFING_CDP_URL ?? "http://127.0.0.1:19988",
+    zenUrl: process.env.EFFING_ZEN_URL ?? "ws://127.0.0.1:9222/session",
+    // An empty value means "not set": selecting the "" context id would only
+    // produce a confusing "no browsing context with id" error.
+    zenContext: process.env.EFFING_ZEN_CONTEXT || undefined,
     handoffTimeoutMs: Number(process.env.EFFING_HANDOFF_TIMEOUT_MS ?? 600000),
     idleTtlMs: Number(process.env.EFFING_IDLE_TTL_MS ?? 300000),
     browserTtlMs: Number(process.env.EFFING_BROWSER_TTL_MS ?? 600000),

@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { EnginePage } from "./engine-page.js";
 
 type PageState = {
   dirty: boolean;
@@ -58,7 +58,7 @@ export function clearDelta(sessionId: string): void {
 }
 
 export async function injectDirtyObserver(
-  page: Page,
+  page: EnginePage,
   sessionId: string,
 ): Promise<void> {
   try {
@@ -125,7 +125,7 @@ export async function injectDirtyObserver(
   }
 }
 
-export async function checkDirty(page: Page): Promise<boolean> {
+export async function checkDirty(page: EnginePage): Promise<boolean> {
   try {
     const d = await page.evaluate(
       () => (window as unknown as { __effDirty?: boolean }).__effDirty,
@@ -136,7 +136,7 @@ export async function checkDirty(page: Page): Promise<boolean> {
   }
 }
 
-export async function clearDirtyFlag(page: Page): Promise<void> {
+export async function clearDirtyFlag(page: EnginePage): Promise<void> {
   try {
     await page.evaluate(() => {
       (window as unknown as { __effDirty?: boolean }).__effDirty = false;

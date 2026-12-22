@@ -6,17 +6,17 @@
 
 const HELP = `effing-use CLI — same engine as MCP, over HTTP
 Usage:
-  effing-use observe --kind <snapshot|screenshot|url|title|console|network|tabs|focused|artifacts> [--mode full|delta] [--scope <css>] [--session <id>]
+  effing-use observe --kind <snapshot|screenshot|url|title|console|network|tabs|focused|artifacts> [--mode full|delta] [--scope <css>] [--session <id>] [--window <ctx-id|url-prefix>]
   effing-use observe --kind screenshot [--path <file>] [--dir <dir>] [--filename <name>] [--target full]
-  effing-use act --action <action> [--target <ref>] [--value <val>] [--expect <expr>] [--approve] [--session <id>]
+  effing-use act --action <action> [--target <ref>] [--value <val>] [--expect <expr>] [--approve] [--session <id>] [--window <ctx-id|url-prefix>]
   effing-use act --action batch --file steps.json
-  effing-use extract --kind <text|html|table|query|pdf|trace_start|trace_stop|state> [--selector <css>] [--path <file>] [--session <id>]
+  effing-use extract --kind <text|html|table|query|pdf|trace_start|trace_stop|state> [--selector <css>] [--path <file>] [--session <id>] [--window <ctx-id|url-prefix>]
   effing-use --help
 
 Env: EFFING_USE_URL (default http://localhost:3123/mcp)
 `;
 
-function parseArgs(argv: string[]): Record<string, string | boolean> {
+export function parseArgs(argv: string[]): Record<string, string | boolean> {
   const out: Record<string, string | boolean> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -168,7 +168,9 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  process.stderr.write(String(e) + "\n");
-  process.exit(1);
-});
+if (import.meta.main) {
+  main().catch((e) => {
+    process.stderr.write(String(e) + "\n");
+    process.exit(1);
+  });
+}

@@ -4,6 +4,15 @@ Notable changes per release. Format loosely follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+- **Zen browser lane, and an explicit window selector.** `EFFING_ATTACH=zen`
+  drives a running Zen over WebDriver BiDi instead of launching Chromium:
+  sessions recover from a zombie BiDi client, Zen tabs are browsing contexts,
+  and a window you lend is never closed. All three tools and the CLI now accept
+  a `window` selector (Zen context id or URL prefix; Chrome attach URL prefix;
+  rejected in launch mode) so a call names its target instead of taking
+  whatever is current. Chrome extensions still need "Allow in Incognito" to see
+  Incognito tabs. `tools/list` grows from 5,235 to 5,805 bytes.
+
 - **Extension no longer errors on tab close.** Badge writes raced tab close ("No tab
   with id" uncaught in the service worker, shown under chrome://extensions >
   Errors); every `chrome.action.setBadge*` call now goes through one caught

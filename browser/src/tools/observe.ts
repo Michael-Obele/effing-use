@@ -4,9 +4,9 @@ import * as v from "valibot";
 import { loadConfig } from "../config.js";
 import {
   getPage,
-  getContext,
   recordCall,
   touchSession,
+  WINDOW_PARAM_DESCRIPTION,
 } from "../browser/session.js";
 import { doObserve } from "../browser/engine.js";
 import { EngineError } from "../browser/refs.js";
@@ -18,6 +18,7 @@ type ObserveArgs = {
   target?: string;
   limit?: number;
   sessionId?: string;
+  window?: string;
   inline?: boolean;
   mode?: "full" | "delta";
   scope?: string;
@@ -39,6 +40,7 @@ async function runObserve(
     target,
     limit,
     sessionId,
+    window,
     mode,
     scope,
     since,
@@ -50,20 +52,31 @@ async function runObserve(
     filename,
   } = args;
   const sid = sessionId ?? "default";
+  // Echoed in every envelope so the agent can see what it targeted.
+  const echoed = window !== undefined ? { window } : {};
   try {
     // A filesystem read must not launch or touch a browser, so it is answered
     // before getPage(). `filter` narrows the listing; `limit` caps it.
     if (kind === "artifacts") {
+      if (window !== undefined) {
+        return {
+          ok: false,
+          code: "E_BAD_INPUT",
+          message:
+            "window cannot be used with kind=artifacts: it reads files, not a browser window.",
+          hint: "Drop window, or use a browser-backed kind.",
+          ...echoed,
+          journal: journalPath(config, sid),
+        };
+      }
       const listed = await listArtifacts(config, {
         filter,
         limit: limit ?? 50,
       });
       return { ok: true, kind, ...listed };
     }
-    const page = await getPage(config, sid);
-    const context = await getContext(config, sid);
+    const page = await getPage(config, sid, window);
     const result = await doObserve(page, config, kind, target, limit, {
-      context,
       sessionId: sid,
       mode: mode as "full" | "delta" | undefined,
       scope,
@@ -75,7 +88,7 @@ async function runObserve(
       dir,
       filename,
     });
-    return { ok: true, kind, ...result };
+    return { ok: true, kind, ...echoed, ...result };
   } catch (e) {
     if (e instanceof EngineError)
       return {
@@ -83,6 +96,7 @@ async function runObserve(
         code: e.code,
         message: e.message,
         hint: e.hint,
+        ...echoed,
         journal: journalPath(config, sid),
       };
     return {
@@ -90,6 +104,7 @@ async function runObserve(
       code: "E_BAD_INPUT",
       message: e instanceof Error ? e.message : String(e),
       hint: "Retry the observe call.",
+      ...echoed,
       journal: journalPath(config, sid),
     };
   }
@@ -116,6 +131,9 @@ export const observeTool = defineTool(
       target: v.optional(v.string()),
       limit: v.optional(v.number()),
       sessionId: v.optional(v.string()),
+      window: v.optional(
+        v.pipe(v.string(), v.description(WINDOW_PARAM_DESCRIPTION)),
+      ),
       inline: v.optional(v.boolean()),
       mode: v.optional(v.picklist(["full", "delta"])),
       scope: v.optional(v.string()),

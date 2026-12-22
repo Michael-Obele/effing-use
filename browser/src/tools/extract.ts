@@ -4,9 +4,9 @@ import * as v from "valibot";
 import { loadConfig } from "../config.js";
 import {
   getPage,
-  getContext,
   recordCall,
   touchSession,
+  WINDOW_PARAM_DESCRIPTION,
 } from "../browser/session.js";
 import { doExtract, doQuery } from "../browser/engine.js";
 import { EngineError } from "../browser/refs.js";
@@ -18,6 +18,7 @@ type ExtractArgs = {
   mode?: string;
   limit?: number;
   sessionId?: string;
+  window?: string;
   since?: string;
   filter?: string;
   offset?: number;
@@ -36,6 +37,7 @@ async function runExtract(
     mode,
     limit,
     sessionId,
+    window,
     since,
     filter,
     offset,
@@ -44,9 +46,10 @@ async function runExtract(
     filename,
   } = args;
   const sid = sessionId ?? "default";
+  // Echoed in every envelope so the agent can see what it targeted.
+  const echoed = window !== undefined ? { window } : {};
   try {
-    const page = await getPage(config, sid);
-    const context = await getContext(config, sid);
+    const page = await getPage(config, sid, window);
     if (kind === "query") {
       if (!selector)
         return {
@@ -54,6 +57,7 @@ async function runExtract(
           code: "E_BAD_INPUT",
           message: "Missing selector.",
           hint: "Pass a CSS selector in selector and mode text|href|json.",
+          ...echoed,
           journal: journalPath(config, sid),
         };
       const result = await doQuery(
@@ -63,10 +67,9 @@ async function runExtract(
         mode ?? "text",
         limit ?? 50,
       );
-      return { ok: true, kind, ...result };
+      return { ok: true, kind, ...echoed, ...result };
     }
     const result = await doExtract(page, config, kind, selector, limit, {
-      context,
       sessionId: sid,
       since,
       filter,
@@ -75,7 +78,7 @@ async function runExtract(
       dir,
       filename,
     });
-    return { ok: true, kind, ...result };
+    return { ok: true, kind, ...echoed, ...result };
   } catch (e) {
     if (e instanceof EngineError)
       return {
@@ -83,6 +86,7 @@ async function runExtract(
         code: e.code,
         message: e.message,
         hint: e.hint,
+        ...echoed,
         journal: journalPath(config, sid),
       };
     return {
@@ -90,6 +94,7 @@ async function runExtract(
       code: "E_BAD_INPUT",
       message: e instanceof Error ? e.message : String(e),
       hint: "Retry the extract call.",
+      ...echoed,
       journal: journalPath(config, sid),
     };
   }
@@ -116,6 +121,9 @@ export const extractTool = defineTool(
       mode: v.optional(v.string()),
       limit: v.optional(v.number()),
       sessionId: v.optional(v.string()),
+      window: v.optional(
+        v.pipe(v.string(), v.description(WINDOW_PARAM_DESCRIPTION)),
+      ),
       since: v.optional(v.string()),
       filter: v.optional(v.string()),
       offset: v.optional(v.number()),

@@ -76,6 +76,11 @@ The extension's Options / onboarding page shows the relay address and the
 connection state. Click the toolbar button on a tab to lend it to the agent;
 click again to take it back.
 
+Incognito: extensions do not run there by default. Untested guidance (there is
+no Incognito E2E yet): to let the agent work in an Incognito tab, enable
+**Allow in Incognito** for effing-use in `chrome://extensions`, then lend the
+tab with the toolbar button as usual.
+
 Docker: `docker compose up` publishes the relay on 19988 and runs the server
 with `EFFING_ATTACH=cdp` already. If 19988 is taken, use
 `EFFING_RELAY_PORT=20988 docker compose up` and set the same address in the

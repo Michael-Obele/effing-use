@@ -240,13 +240,16 @@ House rule: docs claim only what was run.
 | Step 1 landed: listing finds it | same run, `listArtifacts({filter})` total 1 |
 | `tools/list` is 5215 bytes | `bun bench/mcp-size.ts bun browser/src/index.ts` |
 | **Chrome "Allow remote debugging" works here** | **not tested yet** |
-| **BiDi `session.new` works against this Zen** | **not tested yet** |
-| **`--remote-debugging-port` gives a live `/session`** | **not tested yet** |
+| BiDi `session.new` works against this Zen | 2026-12-22, Zen 1.27.1b, isolated profile, `ws://127.0.0.1:9222/session`, session id returned |
+| `--remote-debugging-port` gives a live `/session` | 2026-12-22: port 9222 listens on loopback; `/json/version` is 404 (no CDP), so `/session` is the only entry |
+| BiDi can navigate and screenshot | same run: `browsingContext.navigate` to example.com, `captureScreenshot` returned an 81,567-byte PNG |
+| A private window is visible over BiDi | same run with `-private-window`: `getTree` returned 2 contexts; both report `userContext: "default"`, so a private context is not labelled |
+| One BiDi client at a time | observed: closing a socket without `session.end` made the next `session.new` fail with "Maximum number of active sessions"; only a Zen restart cleared it |
 
-The last three are the ones to prove before writing any code that depends on
-them. Testing BiDi needs Zen restarted with `--remote-debugging-port`, which
-closes the current session's windows; Firefox also allows one remote client at a
-time, so a failed attempt can leave a session that only a restart clears.
+The remaining untested one is Chrome's "Allow remote debugging" checkbox. The
+rest are proven, with two consequences for the lane: reconnect/zombie recovery
+is mandatory, and contexts must be chosen by URL/title or by what the user
+lends, never by array index (a private window looks identical to a normal one).
 
 ---
 
@@ -254,7 +257,7 @@ time, so a failed attempt can leave a session that only a restart clears.
 
 ```mermaid
 flowchart LR
-    S1["1. screenshot path + artifact listing<br/>DONE 2026-12-01"] --> S2["2. BiDi spike<br/>session.new → getTree → screenshot"]
+    S1["1. screenshot path + artifact listing<br/>DONE 2026-12-01"] --> S2["2. BiDi spike<br/>DONE 2026-12-22: session.new, getTree,<br/>navigate, screenshot, private window"]
     S2 --> S3["3. Zen lane<br/>same three tools, second client"]
     S1 --> S4["4. Chrome attach<br/>connectOverCDP, own-context rules"]
     S4 --> S5["5. decide on Marionette<br/>only if BiDi blocks us"]

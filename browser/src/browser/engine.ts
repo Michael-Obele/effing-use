@@ -1,4 +1,6 @@
 import type { Page, BrowserContext } from "playwright";
+import type { EnginePage } from "./engine-page.js";
+import { ZenPage } from "./zen-page.js";
 import type { Config } from "../config.js";
 import { EngineError, resolveLocator, stableSelectorFor } from "./refs.js";
 import {
@@ -14,6 +16,10 @@ import {
   getMustObserve,
   setMustObserve,
   clearMustObserve,
+  zenTabList,
+  zenTabNew,
+  zenTabSelect,
+  zenTabClose,
 } from "./session.js";
 import { collectEffect, evaluateExpect, parseExpect } from "./evidence.js";
 import {
@@ -60,6 +66,13 @@ import {
   readJournal,
   summarizeErrors,
 } from "./journal.js";
+
+// Compile-time proof that Playwright's Page still satisfies the structural
+// page interface the engine depends on. If this stops compiling, fix
+// EnginePage (engine-page.ts) rather than casting.
+type _PageAssignable = Page extends EnginePage ? true : never;
+const _pageCheck: _PageAssignable = true;
+void _pageCheck;
 
 export type ActAction =
   | "open"
@@ -123,7 +136,9 @@ export interface ObserveOpts {
 function timeoutOf(config: Config): number {
   return config.timeoutMs;
 }
-async function liteState(page: Page): Promise<{ url: string; title: string }> {
+async function liteState(
+  page: EnginePage,
+): Promise<{ url: string; title: string }> {
   return { url: page.url(), title: await page.title().catch(() => "") };
 }
 
@@ -137,7 +152,7 @@ async function liteState(page: Page): Promise<{ url: string; title: string }> {
  * direct dial succeeds first and this is a single extra probe, no bridge.
  */
 async function navigate(
-  page: Page,
+  page: EnginePage,
   rawUrl: string,
   timeout: number,
   config: Config,
@@ -225,7 +240,7 @@ async function navigate(
  * that DOES navigate (observed: kikitai "Try paste & read" → /read).
  * Brief settle: one tick, then a second if the URL moved.
  */
-async function settleSpa(page: Page, action: string): Promise<void> {
+async function settleSpa(page: EnginePage, action: string): Promise<void> {
   if (!["click", "dblclick", "press", "goal"].includes(action)) return;
   const u0 = page.url();
   await page.waitForTimeout(60);
@@ -273,7 +288,7 @@ function isMutating(a: string): boolean {
 
 // ---------------------------------------------------------------- act
 export async function doAct(
-  page: Page,
+  page: EnginePage,
   config: Config,
   action: ActAction,
   target?: string,
@@ -752,6 +767,10 @@ export async function doAct(
         break;
       }
       case "tab_new": {
+        if (page instanceof ZenPage) {
+          result = await zenTabNew(sid, (value ?? target) || undefined);
+          break;
+        }
         if (!opts?.context)
           throw new EngineError(
             "E_NO_PAGE",
@@ -766,6 +785,10 @@ export async function doAct(
         break;
       }
       case "tab_select": {
+        if (page instanceof ZenPage) {
+          result = await zenTabSelect(sid, target ?? value);
+          break;
+        }
         const i = Number(target ?? value ?? 0);
         const tab = setCurrentTab(sid, i);
         await tab.page.bringToFront().catch(() => undefined);
@@ -777,6 +800,10 @@ export async function doAct(
         break;
       }
       case "tab_close": {
+        if (page instanceof ZenPage) {
+          result = await zenTabClose(sid, target ?? value);
+          break;
+        }
         const raw = target ?? value;
         const i = raw == null || raw === "" ? listTabs(sid).length - 1 : Number(raw);
         await closeTab(sid, i);
@@ -918,7 +945,7 @@ export async function doAct(
 // ---------------------------------------------------------------- goal
 
 export async function doGoal(
-  page: Page,
+  page: EnginePage,
   config: Config,
   goal: string,
   opts?: ActOpts,
@@ -975,7 +1002,7 @@ export async function doGoal(
 // ---------------------------------------------------------------- batch
 
 export async function doBatch(
-  page: Page,
+  page: EnginePage,
   config: Config,
   steps: Array<{ action: ActAction; target?: string; value?: string }>,
   opts?: ActOpts,
@@ -1017,7 +1044,7 @@ export async function doBatch(
 // ---------------------------------------------------------------- observe
 
 export async function doObserve(
-  page: Page,
+  page: EnginePage,
   config: Config,
   kind: string,
   target?: string,
@@ -1289,6 +1316,9 @@ export async function doObserve(
       };
     }
     case "tabs": {
+      if (page instanceof ZenPage) {
+        return zenTabList(opts?.sessionId ?? "default");
+      }
       const tabs = listTabs(opts?.sessionId ?? "default");
       return {
         tabs: tabs.map((t) => t.page.url()),
@@ -1337,7 +1367,10 @@ export function emptyHint(snapshot: string): Record<string, unknown> {
   };
 }
 
-async function buildSnapshot(page: Page, scope?: string): Promise<string> {
+async function buildSnapshot(
+  page: EnginePage,
+  scope?: string,
+): Promise<string> {
   const header = [
     "# Snapshot — refs are nth-match: eN = Nth match of (button, a, input, select, textarea, [role=button], [tabindex]) in DOM order.",
     `# url: ${page.url()}`,
@@ -1413,7 +1446,7 @@ async function buildSnapshot(page: Page, scope?: string): Promise<string> {
 // ---------------------------------------------------------------- extract
 
 export async function doExtract(
-  page: Page,
+  page: EnginePage,
   config: Config,
   kind: string,
   selector?: string,
@@ -1556,7 +1589,7 @@ export async function doExtract(
 
 /** CSS query with text|href|json mode — kept separate so doExtract keeps the plan's 5-arg signature. */
 export async function doQuery(
-  page: Page,
+  page: EnginePage,
   config: Config,
   selector: string,
   mode = "text",

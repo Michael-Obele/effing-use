@@ -10,5 +10,5 @@
     "lib": ["ES2022", "DOM"],
     "types": []
   },
-  "include": ["src/browser/raw-fp.js"]
+  "include": ["src/browser/raw-fp.js", "src/browser/zen-locator.js"]
 }

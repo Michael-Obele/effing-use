@@ -1,4 +1,4 @@
-import type { Page, Locator } from "playwright";
+import type { EngineLocator, EnginePage } from "./engine-page.js";
 import {
   getFingerprint,
   buildFingerprint,
@@ -30,17 +30,17 @@ const INTERACTIVE_SELECTOR =
   "button, a, input, select, textarea, [role=button], [tabindex]";
 
 /** Resolve `eNN` snapshot refs via nth-match on interactive elements. */
-export function resolveRef(page: Page, ref: string): Locator {
+export function resolveRef(page: EnginePage, ref: string): EngineLocator {
   const m = /^e(\d+)$/i.exec(ref.trim());
   if (!m) throw new Error("not an e-ref");
   return page.locator(INTERACTIVE_SELECTOR).nth(Number(m[1]));
 }
 
 export async function resolveLocator(
-  page: Page,
+  page: EnginePage,
   target: string,
   sessionId?: string,
-): Promise<Locator> {
+): Promise<EngineLocator> {
   const t = target.trim();
   // 0. eNN ref — with identity validation when sessionId is known
   if (/^e\d+$/i.test(t)) {
@@ -124,10 +124,10 @@ export async function resolveLocator(
  * upstream (v0.2 bug: first-match rebind clicked toggle-all).
  */
 async function findRebound(
-  page: Page,
+  page: EnginePage,
   expected: Fingerprint,
   raws: RawFp[] | null,
-): Promise<Locator | null> {
+): Promise<EngineLocator | null> {
   const list =
     raws ?? ((await page.evaluate(RAW_FP_SCRIPT).catch(() => [])) as RawFp[]);
   const candidates: RebindCandidate[] = list.map((r, i) => ({
@@ -146,7 +146,7 @@ async function findRebound(
  * can be found (caller falls back to the raw target).
  */
 export async function stableSelectorFor(
-  page: Page,
+  page: EnginePage,
   target: string,
   sessionId?: string,
 ): Promise<string | null> {
@@ -293,7 +293,7 @@ export async function stableSelectorFor(
   }
 }
 
-async function countCandidate(page: Page, c: string): Promise<number> {
+async function countCandidate(page: EnginePage, c: string): Promise<number> {
   if (c.startsWith("role=")) {
     const m = /^role=([a-z]+)\[name="([\s\S]*)"\]$/.exec(c);
     if (m)

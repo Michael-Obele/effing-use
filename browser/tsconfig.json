@@ -10,5 +10,5 @@
     "types": ["bun"]
   },
   "include": ["src"],
-  "exclude": ["src/browser/raw-fp.js"]
+  "exclude": ["src/browser/raw-fp.js", "src/browser/zen-locator.js"]
 }

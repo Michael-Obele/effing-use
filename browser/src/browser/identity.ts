@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { EnginePage } from "./engine-page.js";
 
 export type Fingerprint = {
   role: string;
@@ -31,7 +31,7 @@ export { RAW_FP_SCRIPT, extractRawFingerprints } from "./raw-fp.js";
 
 /** Extract fingerprints for every snapshot-visible element, as e-refs. */
 export async function extractFingerprints(
-  page: Page,
+  page: EnginePage,
 ): Promise<Array<{ ref: string; fp: Fingerprint }>> {
   const raw = (await page
     .evaluate(RAW_FP_SCRIPT)

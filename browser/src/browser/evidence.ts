@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { EnginePage } from "./engine-page.js";
 import { getConsoleLogs, getNetworkLogs } from "./session.js";
 
 export type Effect = {
@@ -35,7 +35,7 @@ function capEffect(effect: Effect, maxChars: number): Effect {
 }
 
 export async function collectEffect(
-  page: Page,
+  page: EnginePage,
   sessionId: string,
   urlBefore: string,
   domBeforeHash: string | null,
@@ -138,7 +138,7 @@ export function parseExpect(
 }
 
 export async function evaluateExpect(
-  page: Page,
+  page: EnginePage,
   expect: string,
 ): Promise<{ ok: boolean; message?: string }> {
   const parsed = parseExpect(expect);

@@ -7,6 +7,7 @@ import {
   getContext,
   recordCall,
   touchSession,
+  WINDOW_PARAM_DESCRIPTION,
 } from "../browser/session.js";
 import { doAct, doBatch, type ActAction } from "../browser/engine.js";
 import { EngineError } from "../browser/refs.js";
@@ -54,11 +55,28 @@ const StepSchema = v.object({
   value: v.optional(v.string()),
 });
 
+/**
+ * Whether this call needs a Playwright `BrowserContext`. `tab_new` is the only
+ * action that reads it, and `doBatch` forwards the same opts into `doAct`, so a
+ * batch containing `tab_new` needs it too. Under Zen the engine uses the
+ * ZenContext from the page instead.
+ */
+export function needsPlaywrightContext(
+  action: string,
+  steps?: Array<{ action: string }>,
+): boolean {
+  if (action === "tab_new") return true;
+  return (
+    action === "batch" && (steps?.some((s) => s.action === "tab_new") ?? false)
+  );
+}
+
 type ActArgs = {
   action: (typeof ACT_ACTIONS)[number];
   target?: string;
   value?: string;
   sessionId?: string;
+  window?: string;
   steps?: Array<{ action: string; target?: string; value?: string }>;
   expect?: string;
   approve?: boolean;
@@ -68,12 +86,25 @@ async function runAct(
   args: ActArgs,
   config: ReturnType<typeof loadConfig>,
 ): Promise<Record<string, unknown>> {
-  const { action, target, value, sessionId, steps, expect, approve } = args;
+  const { action, target, value, sessionId, window, steps, expect, approve } =
+    args;
   const sid = sessionId ?? "default";
+  // Echoed in every envelope so the agent can see what it targeted.
+  const echoed = window !== undefined ? { window } : {};
   try {
-    const page = await getPage(config, sid);
-    const context = await getContext(config, sid);
-    const opts = { context, sessionId: sid, expect, approve };
+    const page = await getPage(config, sid, window);
+    // Only tab_new reads a Playwright context. Under Zen the engine uses the
+    // ZenContext from the page, and getContext() would throw.
+    const context =
+      config.attach !== "zen" && needsPlaywrightContext(action, steps)
+        ? await getContext(config, sid)
+        : undefined;
+    const opts = {
+      ...(context ? { context } : {}),
+      sessionId: sid,
+      expect,
+      approve,
+    };
     if (action === "batch") {
       if (!steps || steps.length === 0)
         return {
@@ -81,6 +112,7 @@ async function runAct(
           code: "E_BAD_INPUT",
           message: "Missing steps[].",
           hint: "Pass steps[] with up to 20 {action,target,value} entries.",
+          ...echoed,
           journal: journalPath(config, sid),
         };
       const result = await doBatch(
@@ -95,7 +127,7 @@ async function runAct(
       );
       const url = page.url();
       const title = await page.title().catch(() => "");
-      return { ok: true, action, url, title, ...result };
+      return { ok: true, action, ...echoed, url, title, ...result };
     }
     const result = await doAct(
       page,
@@ -105,7 +137,7 @@ async function runAct(
       value,
       opts,
     );
-    return { ok: true, action, ...result };
+    return { ok: true, action, ...echoed, ...result };
   } catch (e) {
     if (e instanceof EngineError)
       return {
@@ -114,6 +146,7 @@ async function runAct(
         message: e.message,
         hint: e.hint,
         ...(e.data ?? {}),
+        ...echoed,
         journal: journalPath(config, sid),
       };
     return {
@@ -121,6 +154,7 @@ async function runAct(
       code: "E_BAD_INPUT",
       message: e instanceof Error ? e.message : String(e),
       hint: "Retry with fresh snapshot refs.",
+      ...echoed,
       journal: journalPath(config, sid),
     };
   }
@@ -136,6 +170,9 @@ export const actTool = defineTool(
       target: v.optional(v.string()),
       value: v.optional(v.string()),
       sessionId: v.optional(v.string()),
+      window: v.optional(
+        v.pipe(v.string(), v.description(WINDOW_PARAM_DESCRIPTION)),
+      ),
       steps: v.optional(v.array(StepSchema)),
       expect: v.optional(v.string()),
       approve: v.optional(v.boolean()),

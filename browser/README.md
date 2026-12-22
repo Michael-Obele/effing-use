@@ -74,6 +74,8 @@ EFFING_ATTACH=cdp bun src/http.ts
 
 Open the extension's Options page to see the relay connection. Agents open their own tabs, grouped and collapsed; click the toolbar button on any tab to lend it to the agent (badge `ON`), click again to take it back. Agent-created tabs are closed after 10 idle minutes by default.
 
+Incognito: extensions do not run there by default. Untested guidance (there is no Incognito E2E yet): to let the agent work in an Incognito tab, enable **Allow in Incognito** for effing-use in `chrome://extensions`, then lend the tab with the toolbar button as usual.
+
 When an agent needs you to sign in, call `browser_act action=handoff value="Sign in, then continue"`: the tab shows a **Your turn** card, agent input is locked, and it resumes when you press **Continue**.
 
 Docker:
