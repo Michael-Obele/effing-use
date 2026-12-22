@@ -58,6 +58,15 @@ Re-run `bunx playwright install chromium --only-shell` whenever you bump the `pl
 
 Both expose the same 3 bins: `effing-use` = CLI (HTTP client), `effing-use-stdio` = MCP stdio, `effing-use-http` = MCP http. Don't mix them — `effing-use` alone is **not** an MCP server (it prints CLI help and exits, causing `Failed to parse message` / `MCP server has stopped`).
 
+From a clone, put all four bins on your PATH with:
+
+```bash
+cd browser && bun link
+# -> ~/.bun/bin: effing-use, effing-use-http, effing-use-stdio, effing-use-relay
+```
+
+Then any MCP client can start the server with `{"command": "effing-use-stdio"}`.
+
 ## Use your real browser (companion extension)
 
 The default lane launches a headless Chromium. The extension lane drives the Chrome you are already using, with your logins, 2FA and open tabs:
@@ -88,6 +97,28 @@ The container's relay sees your host browser as a private peer, so compose sets 
 
 > [!NOTE]
 > Attach mode never falls back to launching a new browser. If the extension is not connected, tool calls fail with a clear message instead of silently opening a fresh Chromium with none of your sessions.
+
+## Use Zen (Firefox-based)
+
+Zen speaks WebDriver BiDi, not CDP, so the extension lane above does not apply. Start Zen with its debug port once per browser start (restart Zen if it is already running without it):
+
+```bash
+/opt/zen-browser/zen --remote-debugging-port=9222
+```
+
+Then run the server in the Zen lane:
+
+```bash
+EFFING_ATTACH=zen effing-use-http          # or: bun src/http.ts
+# a non-default endpoint:
+EFFING_ZEN_URL=ws://127.0.0.1:9222/session EFFING_ATTACH=zen bun src/http.ts
+```
+
+The first call attaches to Zen and picks a window: `EFFING_ZEN_CONTEXT` names a BiDi context id, otherwise the only open context is used; with several open contexts the call fails and lists them, so you choose instead of guessing. Every tool also takes a per-call `window` selector (see [Selecting a window](#selecting-a-window)), which is the better way to switch between windows.
+
+What works on Zen today: `open`/`goto`, `snapshot`, `click`, `fill`, `press`, `extract text`, and tab list/new/select/close. A window the server did not create is never closed; only contexts it created are. Private windows are ordinary BiDi contexts (Zen does not label them), so they are reached like any other - explicitly, by id or URL.
+
+Zen allows one BiDi client at a time. If a server was killed badly, Zen keeps the session and answers "Maximum number of active sessions"; restart Zen to clear it.
 
 ## Agent skill
 
@@ -194,6 +225,21 @@ The CLI is a thin HTTP client over the same engine — `effing-use observe --kin
 
 No Docker? `bun src/cli.ts --help` (CLI), `bun src/index.ts` (STDIO MCP), or `bun src/http.ts` (`:3123` `/mcp`) works directly.
 
+### Selecting a window
+
+Every tool (`browser_act`, `browser_observe`, `browser_extract`) accepts an optional `window`, and the CLI accepts `--window`. The value is echoed back in the result, and a successful selection becomes the session's current page for later calls.
+
+| Lane                                | What `window` means                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Zen (`EFFING_ATTACH=zen`)           | Exact BiDi context id, or a URL prefix. Ambiguous prefixes error with the candidate list.               |
+| Chrome attach (`EFFING_ATTACH=cdp`) | URL or URL prefix of an attached page. Numeric Chrome window ids are not exposed through the relay yet. |
+| Managed (`launch`, default)         | Rejected: the sandbox has a single window.                                                              |
+
+```bash
+effing-use observe --kind snapshot --window example.com
+effing-use act --action click --target e5 --window 127.0.0.1
+```
+
 ### CLI usage
 
 The CLI needs a running HTTP server (`EFFING_USE_URL` defaults to `http://localhost:3123/mcp`):
@@ -212,6 +258,10 @@ effing-use act --action batch --file steps.json --session dev
 # Extract
 effing-use extract --kind text --selector main --session dev
 effing-use extract --kind state --session dev
+
+# Name the window/tab (see "Selecting a window")
+effing-use observe --kind snapshot --window example.com
+effing-use act --action click --target e5 --window example.com
 
 # With custom server URL
 EFFING_USE_URL=http://localhost:3123/mcp effing-use observe --kind snapshot

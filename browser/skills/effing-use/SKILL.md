@@ -1,6 +1,6 @@
 ---
 name: effing-use
-description: Drive a browser through 3 token-efficient MCP tools (browser_act, browser_observe, browser_extract) — either a managed headless Chromium or the user's real Chrome through the companion extension. Use when automating web pages, scraping structured data, screenshotting UIs, filling forms, or testing web flows.
+description: Drive a browser through 3 token-efficient MCP tools (browser_act, browser_observe, browser_extract) — either a managed headless Chromium, the user's real Chrome through the companion extension, or Zen over WebDriver BiDi. Use when automating web pages, scraping structured data, screenshotting UIs, filling forms, or testing web flows.
 license: MIT
 compatibility: Requires the effing-use MCP server (Bun + Playwright Chromium). Works over stdio or Streamable HTTP at /mcp.
 metadata:
@@ -22,6 +22,9 @@ There are two lanes behind the same three tools:
 - **Attached**: the user installed the effing-use browser extension and the
   server runs with `EFFING_ATTACH=cdp`. You drive *their* Chrome, with their
   logins, 2FA and already-open tabs. The relay scopes what you can see.
+- **Attached to Zen**: the server runs with `EFFING_ATTACH=zen` and drives a
+  running Zen (Firefox-based) over WebDriver BiDi. Same three tools; every
+  window, including a private one, is a BiDi context selected explicitly.
 
 Rules, in order:
 
@@ -37,7 +40,12 @@ Rules, in order:
    cheaper.
 4. `browser_observe kind=tabs` shows `owner: "agent" | "user"`. Never close a
    user-lent tab: the engine returns `E_TAB_LENT`. It is theirs.
-5. When a step needs a human (login, 2FA, payment), call
+5. When more than one window or tab is open, name the target: every tool takes
+   an optional `window` (Zen: exact context id or URL prefix; Chrome attach: URL
+   prefix; the managed lane rejects it). It is echoed back. Never assume the
+   first context is the right one - a private window looks identical to a
+   normal one.
+6. When a step needs a human (login, 2FA, payment), call
    `browser_act action=handoff value="Sign in, then continue"`. It shows a
    "Your turn" card and blocks input until they press Continue (or it times
    out). Do not try to type passwords yourself.

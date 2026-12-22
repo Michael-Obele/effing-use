@@ -92,6 +92,45 @@ Remote relay (another computer): start it with `EFFING_PAIRING=1`, copy the
 printed `XXXX-XXXX` code into the extension's "Agent on another computer" form,
 and remember plain `ws://` is not encrypted — use an SSH tunnel or TLS.
 
+## Option D — Zen (WebDriver BiDi)
+
+Zen is Firefox-based: no CDP and no `chrome.debugger`, so the extension lane
+above does not apply. Start Zen with the debug port (restart it if it is
+already open without the flag):
+
+```bash
+/opt/zen-browser/zen --remote-debugging-port=9222
+```
+
+Then run the server in the Zen lane:
+
+```bash
+EFFING_ATTACH=zen bun src/http.ts
+# or the installed bin:
+EFFING_ATTACH=zen effing-use-http
+# non-default endpoint:
+EFFING_ZEN_URL=ws://127.0.0.1:9222/session EFFING_ATTACH=zen bun src/http.ts
+```
+
+Window choice: `EFFING_ZEN_CONTEXT=<context id>` sets the default; a tool call
+can also pass `window` (CLI: `--window`) with an exact context id or a URL
+prefix. With no id and more than one open context the call errors and lists
+them; it never takes the first. Private windows are ordinary contexts (Zen does
+not label them), and a window the server did not create is never closed.
+
+Zen allows one BiDi client at a time. "Maximum number of active sessions" means
+a previous session was never ended; restart Zen to clear it.
+
+## Option E — put the bins on your PATH
+
+```bash
+cd browser && bun link
+# ~/.bun/bin: effing-use, effing-use-http, effing-use-stdio, effing-use-relay
+```
+
+Then an MCP client can use `{"command": "effing-use-stdio"}` (stdio) or point at
+`http://localhost:3123/mcp` when `effing-use-http` is running.
+
 ## Environment
 
 All optional; defaults shown (see `.env.example`):
@@ -106,8 +145,10 @@ All optional; defaults shown (see `.env.example`):
 | `OUTPUT_DIR`           | `.browser-use` | all file outputs land here                     |
 | `OUTPUT_MAX_CHARS`     | `4000`         | inline cap; full text goes to the file         |
 | `ALLOW_EVAL`           | `false`        | no raw JS eval path unless explicitly enabled  |
-| `EFFING_ATTACH`        | `launch`       | `cdp` drives an existing browser instead       |
+| `EFFING_ATTACH`        | `launch`       | `cdp` drives your Chrome via the extension; `zen` drives Zen over WebDriver BiDi |
 | `EFFING_CDP_URL`       | `http://127.0.0.1:19988` | relay the agent attaches to           |
+| `EFFING_ZEN_URL`       | `ws://127.0.0.1:9222/session` | BiDi endpoint of a Zen started with `--remote-debugging-port` |
+| `EFFING_ZEN_CONTEXT`   | unset          | default Zen context id; otherwise the only open context |
 | `EFFING_RELAY_PORT`    | `19988`        | relay listen / compose host port              |
 | `EFFING_RELAY_HOST`    | `127.0.0.1`    | `0.0.0.0` in Docker (published port needs it)  |
 | `EFFING_RELAY_EMBEDDED` | unset         | `1` runs the relay in the server process       |

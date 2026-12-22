@@ -251,6 +251,35 @@ rest are proven, with two consequences for the lane: reconnect/zombie recovery
 is mandatory, and contexts must be chosen by URL/title or by what the user
 lends, never by array index (a private window looks identical to a normal one).
 
+### Landed (2026-12-22)
+
+The Zen lane is built and live-tested:
+
+- `src/browser/bidi.ts` - BiDi client: session handshake, per-call timeouts,
+  zombie-session recovery, `session.end` on close, context tree, navigate,
+  screenshot, evaluate. 19 fake-server tests.
+- `src/browser/engine-page.ts` - the engine's structural page interface, with a
+  compile-time proof that Playwright's `Page` still satisfies it.
+- `src/browser/zen-page.ts` + `zen-locator.js` - `ZenPage`, `ZenContext`,
+  `ZenLocator` implementing that interface over BiDi. The locator script is a
+  real `@ts-check` JS file, not a string literal. 24 tests.
+- `session.ts` - `EFFING_ATTACH=zen`, plus Zen tab operations over browsing
+  contexts (list/new/select/close; a lent window is never closed). 9 tab tests.
+- `window` on all three tools and `--window` on the CLI: Zen by exact context id
+  or URL prefix, Chrome attach by URL prefix, rejected in the managed lane.
+  7 tests.
+- Environment: `EFFING_ATTACH=zen`, `EFFING_ZEN_URL`
+  (default `ws://127.0.0.1:9222/session`), `EFFING_ZEN_CONTEXT`.
+
+Live evidence on Zen 1.27.1b (isolated profile): `open` example.com, `snapshot`,
+`click`, `fill`, `extract text`, `tab_new`, `tab_select 1`, `tab_close 1`
+(a created context), and `tab_close 0` on a lent context returning `E_TAB_LENT`
+with no close sent.
+
+Limits kept on purpose: private contexts are not labelled by Zen, so selection
+is explicit; one BiDi client at a time; Chrome numeric `windowId` is not
+exposed through the relay; Chrome Incognito has no E2E yet.
+
 ---
 
 ## 8. Order of work
@@ -258,7 +287,7 @@ lends, never by array index (a private window looks identical to a normal one).
 ```mermaid
 flowchart LR
     S1["1. screenshot path + artifact listing<br/>DONE 2026-12-01"] --> S2["2. BiDi spike<br/>DONE 2026-12-22: session.new, getTree,<br/>navigate, screenshot, private window"]
-    S2 --> S3["3. Zen lane<br/>same three tools, second client"]
+    S2 --> S3["3. Zen lane<br/>DONE 2026-12-22: BiDi client, ZenPage,<br/>tabs, window selector on MCP + CLI"]
     S1 --> S4["4. Chrome attach<br/>connectOverCDP, own-context rules"]
     S4 --> S5["5. decide on Marionette<br/>only if BiDi blocks us"]
 
