@@ -2,6 +2,7 @@ node_modules/
 .browser-use/
 .effing-mobile/
 *.png
+!browser/extension/public/icon/128.png
 *.pdf
 *.yml
 !.github/workflows/*.yml

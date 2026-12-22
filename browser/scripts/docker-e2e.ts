@@ -59,6 +59,7 @@ let context: BrowserContext | undefined;
 try {
   context = await chromium.launchPersistentContext(profile, {
     headless: true,
+    ignoreDefaultArgs: ["--disable-blink-features=AutomationControlled"],
     executablePath: chromium.executablePath(),
     args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, "--no-sandbox"],
   });

@@ -68,6 +68,14 @@ function send(message: JsonObject): void {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
+/** Badge writes race tab close: a gone tab rejects with "No tab with id". */
+async function setBadge(tabId: number, text: string, color?: string): Promise<void> {
+  await chrome.action.setBadgeText({ tabId, text }).catch(() => undefined);
+  if (color) {
+    await chrome.action.setBadgeBackgroundColor({ tabId, color }).catch(() => undefined);
+  }
+}
+
 async function tabInfo(tabId: number): Promise<TabInfo | undefined> {
   const meta = await getMeta(tabId);
   if (!meta) return undefined;
@@ -242,29 +250,16 @@ async function runCommand(command: ExtensionCommand): Promise<JsonObject> {
       );
       return { closed };
     }
-    case "action.setBadge": {
-      await chrome.action.setBadgeText({ tabId: command.params.tabId, text: command.params.text });
-      if (command.params.color) {
-        await chrome.action.setBadgeBackgroundColor({
-          tabId: command.params.tabId,
-          color: command.params.color,
-        });
-      }
+    case "action.setBadge":
+      await setBadge(command.params.tabId, command.params.text, command.params.color);
       return {};
-    }
-    case "action.setAttached": {
-      await chrome.action.setBadgeText({
-        tabId: command.params.tabId,
-        text: command.params.attached ? "ON" : "",
-      });
-      if (command.params.attached) {
-        await chrome.action.setBadgeBackgroundColor({
-          tabId: command.params.tabId,
-          color: "#22c55e",
-        });
-      }
+    case "action.setAttached":
+      await setBadge(
+        command.params.tabId,
+        command.params.attached ? "ON" : "",
+        command.params.attached ? "#22c55e" : undefined,
+      );
       return {};
-    }
     case "pageStatus.set":
       await setPageStatus(command.params.tabId, command.params.status);
       return {};
@@ -314,8 +309,7 @@ async function createTab(params: {
   });
   await groupTab(tabId, params.group ?? params.sessionId ?? "effing-use");
   if (settings.muteTabs === "on") await chrome.tabs.update(tabId, { muted: true }).catch(() => undefined);
-  await chrome.action.setBadgeText({ tabId, text: "RUN" });
-  await chrome.action.setBadgeBackgroundColor({ tabId, color: "#f59e0b" });
+  await setBadge(tabId, "RUN", "#f59e0b");
   return {
     tabId,
     targetId: attached.targetId,
@@ -342,11 +336,11 @@ async function sendToTab(tabId: number, message: JsonObject): Promise<void> {
 async function setPageStatus(tabId: number, status: PageStatus): Promise<void> {
   const settings = await getSettings();
   await setMeta(tabId, { lastUsedAt: Date.now() });
-  await chrome.action.setBadgeText({ tabId, text: status.state === "waiting" ? "WAIT" : "RUN" });
-  await chrome.action.setBadgeBackgroundColor({
+  await setBadge(
     tabId,
-    color: status.state === "waiting" ? "#3b82f6" : "#f59e0b",
-  });
+    status.state === "waiting" ? "WAIT" : "RUN",
+    status.state === "waiting" ? "#3b82f6" : "#f59e0b",
+  );
   await sendToTab(tabId, { type: "effing.pageStatus.set", status } as unknown as JsonObject);
   if (status.state === "waiting" && settings.handoffNotifications !== "off") {
     await chrome.notifications
@@ -362,8 +356,7 @@ async function setPageStatus(tabId: number, status: PageStatus): Promise<void> {
 
 async function clearPageStatus(tabId: number): Promise<void> {
   await sendToTab(tabId, { type: "effing.pageStatus.clear" } as unknown as JsonObject);
-  await chrome.action.setBadgeText({ tabId, text: "RUN" });
-  await chrome.action.setBadgeBackgroundColor({ tabId, color: "#f59e0b" });
+  await setBadge(tabId, "RUN", "#f59e0b");
 }
 
 /** Wire all listeners. Called once from the background entrypoint. */
@@ -377,7 +370,7 @@ export function initRelay(): void {
     // the relay re-attaches. Deleting it here would turn an agent tab into a
     // stranger after the first redirect. chrome.tabs.onRemoved deletes it.
     void setMeta(tabId, { attached: false });
-    void chrome.action.setBadgeText({ tabId, text: "" });
+    void setBadge(tabId, "");
   });
 
   chrome.action.onClicked.addListener((tab) => {
@@ -388,7 +381,7 @@ export function initRelay(): void {
       if (meta?.owner === "user") {
         await detachTab(tabId);
         await deleteMeta(tabId);
-        await chrome.action.setBadgeText({ tabId, text: "" });
+        await setBadge(tabId, "");
         send({ method: "toolbar.clicked", params: { tabId, attached: false } } as never);
         return;
       }
@@ -399,15 +392,22 @@ export function initRelay(): void {
         attached: true,
         lastUsedAt: Date.now(),
       });
-      await chrome.action.setBadgeText({ tabId, text: "ON" });
-      await chrome.action.setBadgeBackgroundColor({ tabId, color: "#22c55e" });
+      await setBadge(tabId, "ON", "#22c55e");
       const info = await tabInfo(tabId);
       send({
         method: "toolbar.clicked",
         params: { tabId, attached: true, ...(info ? { info } : {}) },
       } as never);
       void attached;
-    })();
+    })().catch((error: unknown) => {
+      send({
+        method: "log",
+        params: {
+          level: "warn",
+          message: "Toolbar click failed: " + (error instanceof Error ? error.message : String(error)),
+        },
+      } as never);
+    });
   });
 
   chrome.tabs.onRemoved.addListener((tabId) => {

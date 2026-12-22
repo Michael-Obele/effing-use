@@ -14,6 +14,7 @@ const HOLD = Number(process.env.HOLD_SECONDS ?? 120);
 const profile = await mkdtemp(join(tmpdir(), "effing-holder-"));
 const context = await chromium.launchPersistentContext(profile, {
   headless: true,
+  ignoreDefaultArgs: ["--disable-blink-features=AutomationControlled"],
   executablePath: chromium.executablePath(),
   args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, "--no-sandbox"],
 });

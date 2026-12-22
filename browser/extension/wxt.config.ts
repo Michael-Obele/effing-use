@@ -29,8 +29,12 @@ export default defineConfig({
     // The extension drives whatever site the agent is working on. Reads are
     // scoped by the relay; the content script is only injected into attached tabs.
     host_permissions: ["<all_urls>"],
+    icons: {
+      "128": "icon/128.png",
+    },
     action: {
       default_title: "effing-use · Click to let agents use this tab",
+      default_icon: "icon/128.png",
     },
   },
 });

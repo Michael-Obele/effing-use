@@ -61,6 +61,7 @@ describe.skipIf(!built)("extension end to end", () => {
     profile = await mkdtemp(join(tmpdir(), "effing-extension-e2e-"));
     context = await chromium.launchPersistentContext(profile, {
       headless: true,
+      ignoreDefaultArgs: ["--disable-blink-features=AutomationControlled"],
       executablePath: chromium.executablePath(),
       args: [
         `--disable-extensions-except=${DIST}`,

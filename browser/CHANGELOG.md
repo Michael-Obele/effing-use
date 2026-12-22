@@ -4,6 +4,15 @@ Notable changes per release. Format loosely follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+- **Extension no longer errors on tab close.** Badge writes raced tab close ("No tab
+  with id" uncaught in the service worker, shown under chrome://extensions >
+  Errors); every `chrome.action.setBadge*` call now goes through one caught
+  helper, the toolbar-click handler reports failures to the relay log, and the
+  extension ships a real `icon/128.png` (notifications before had no icon to
+  load). Launches also strip `--disable-blink-features=AutomationControlled`:
+  current Chrome flags it unsupported (yellow infobar) and it no longer hides
+  `navigator.webdriver`.
+
 - **Your real browser, through a companion extension and a loopback relay.**
   New `EFFING_ATTACH=cdp` lane: instead of launching Chromium, effing-use
   attaches over CDP to a relay (`src/relay.ts`, default `127.0.0.1:19988`) that

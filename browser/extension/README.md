@@ -56,6 +56,16 @@ in Playwright's Chromium.
 
 Docker: `docker compose up` publishes the relay on 19988 and runs attach mode.
 
+### The yellow "unsupported command-line flag" bar
+
+Some automation launchers (e.g. the Playwright MCP server's headed Chrome) pass
+`--disable-blink-features=AutomationControlled`. Current Chrome calls that flag
+unsupported and shows a persistent yellow infobar; `--disable-infobars` no
+longer suppresses it, and the flag no longer hides `navigator.webdriver`.
+effing-use strips it at every launch site (`ignoreDefaultArgs`). The bar is
+cosmetic for the extension lane: your own Chrome was never launched with it,
+and the extension attaches regardless.
+
 ## Permissions, and why
 
 | Permission | Used for |
